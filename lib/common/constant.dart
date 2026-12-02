@@ -48,6 +48,7 @@ const configKey = 'config';
 const customSidebarIconKey = 'custom_sidebar_icon';
 const customDashboardTitleKey = 'custom_dashboard_title';
 const lastManagedScriptVersionKey = 'last_managed_script_version';
+const scriptCacheVersion = 1;
 const findProcessModeMigratedKey = 'find_process_mode_migrated';
 const restartAutoStartKey = 'restart_auto_start';
 const double dialogCommonWidth = 300;
@@ -138,10 +139,6 @@ const defaultPrimaryColor = 0xFF00897B;
 
 const maxLength = 1024;
 const maxLogLength = 1024;
-
-final mainIsolate = 'BettboxMainIsolate';
-
-final serviceIsolate = 'BettboxServiceIsolate';
 
 const defaultPrimaryColors = [
   0xFF1E293B,

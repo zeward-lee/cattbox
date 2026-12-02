@@ -57,6 +57,7 @@ class EditProfileViewState extends State<EditProfileView> {
   late TextEditingController urlController;
   late TextEditingController autoUpdateDurationController;
   late bool autoUpdate;
+  late bool sendDeviceHeaders = widget.profile.sendDeviceHeaders;
   late bool managed = widget.isNew ? true : widget.profile.managed;
   late bool skipCertVerify = widget.profile.skipCertVerify;
   late String? userAgent = widget.profile.userAgent;
@@ -130,6 +131,7 @@ class EditProfileViewState extends State<EditProfileView> {
           : ageSecretKeyController.text.trim(),
       userAgent: userAgent.isEmpty ? null : userAgent,
       autoUpdate: autoUpdate,
+      sendDeviceHeaders: sendDeviceHeaders,
       managed: managed,
       skipCertVerify: skipCertVerify,
       autoUpdateDuration: Duration(
@@ -155,7 +157,9 @@ class EditProfileViewState extends State<EditProfileView> {
         ref.read(loadingProvider.notifier).value = false;
       }
     } else {
-      final hasUpdate = widget.profile.url != profile.url;
+      final hasUpdate =
+          widget.profile.url != profile.url ||
+          widget.profile.sendDeviceHeaders != profile.sendDeviceHeaders;
       if (fileData != null) {
         if (profile.type == ProfileType.url && autoUpdate) {
           final res = await globalState.showMessage(
@@ -208,6 +212,13 @@ class EditProfileViewState extends State<EditProfileView> {
     if (autoUpdate == value) return;
     setState(() {
       autoUpdate = value;
+    });
+  }
+
+  void _setSendDeviceHeaders(bool value) {
+    if (sendDeviceHeaders == value) return;
+    setState(() {
+      sendDeviceHeaders = value;
     });
   }
 
@@ -573,6 +584,24 @@ class EditProfileViewState extends State<EditProfileView> {
                   }
                   return null;
                 },
+              ),
+            ),
+          ),
+        if (const {
+          'en',
+          'ru',
+        }.contains(Localizations.localeOf(context).languageCode))
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: CommonCard(
+              type: CommonCardType.filled,
+              radius: 16,
+              child: ListItem.switchItem(
+                title: Text(appLocalizations.sendDeviceHeaders),
+                delegate: SwitchDelegate<bool>(
+                  value: sendDeviceHeaders,
+                  onChanged: _setSendDeviceHeaders,
+                ),
               ),
             ),
           ),
