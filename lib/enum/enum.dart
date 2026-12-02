@@ -822,17 +822,7 @@ enum IpRiskLevel { low, medium, high, veryHigh }
 
 enum IpRiskGroup { datacenter, blacklist, proxy }
 
-enum ToolHistoryKey {
-  route,
-  dns,
-  traceroute,
-  iperf,
-  mrs,
-  localPing,
-  ip,
-  // 私有：订阅自定义 UA 历史，接入上游 ToolHistoryStore
-  userAgent,
-}
+enum ToolHistoryKey { route, dns, traceroute, iperf, mrs, localPing, ip }
 
 enum IpRiskAmount { low, medium, high }
 

@@ -1445,46 +1445,6 @@ class AppLocalizations {
     );
   }
 
-  /// `Custom User-Agent`
-  String get profileUserAgent {
-    return Intl.message(
-      'Custom User-Agent',
-      name: 'profileUserAgent',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `Leave empty to use the default UA`
-  String get profileUserAgentHint {
-    return Intl.message(
-      'Leave empty to use the default UA',
-      name: 'profileUserAgentHint',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `User-Agent history`
-  String get profileUserAgentHistory {
-    return Intl.message(
-      'User-Agent history',
-      name: 'profileUserAgentHistory',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `User-Agent cannot contain control characters`
-  String get profileUserAgentInvalidDesc {
-    return Intl.message(
-      'User-Agent cannot contain control characters',
-      name: 'profileUserAgentInvalidDesc',
-      desc: '',
-      args: [],
-    );
-  }
-
   /// `Use proxy when updating`
   String get profileUseProxy {
     return Intl.message(

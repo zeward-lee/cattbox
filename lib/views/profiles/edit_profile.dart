@@ -62,11 +62,8 @@ class EditProfileViewState extends State<EditProfileView> {
   late bool skipCertVerify = widget.profile.skipCertVerify;
   late String? userAgent = widget.profile.userAgent;
   late TextEditingController ageSecretKeyController;
-  late TextEditingController userAgentController;
   FocusNode? urlFocusNode;
   bool _obscureAgeSecretKey = true;
-  List<String> _uaHistory = const [];
-  static const _clearUaHistoryValue = '__clear_ua_history__';
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final fileInfoNotifier = ValueNotifier<FileInfo?>(null);
   Uint8List? fileData;
@@ -85,15 +82,6 @@ class EditProfileViewState extends State<EditProfileView> {
     ageSecretKeyController = TextEditingController(
       text: widget.profile.ageSecretKey,
     );
-    userAgentController = TextEditingController(
-      text: widget.profile.userAgent ?? '',
-    );
-    unawaited(
-      ToolHistoryStore.instance.load(ToolHistoryKey.userAgent).then((items) {
-        if (!mounted) return;
-        setState(() => _uaHistory = items);
-      }),
-    );
     if (widget.isNew) {
       final focusNode = urlFocusNode = FocusNode();
       unawaited(focusNode.requestFocusWhenIdle());
@@ -111,7 +99,6 @@ class EditProfileViewState extends State<EditProfileView> {
     urlController.dispose();
     autoUpdateDurationController.dispose();
     ageSecretKeyController.dispose();
-    userAgentController.dispose();
     urlFocusNode?.dispose();
     fileInfoNotifier.dispose();
     super.dispose();
@@ -120,7 +107,6 @@ class EditProfileViewState extends State<EditProfileView> {
   Future<void> _handleConfirm() async {
     if (!_formKey.currentState!.validate()) return;
     final appController = globalState.appController;
-    final userAgent = userAgentController.text.trim();
     Profile profile = this.profile.copyWith(
       url: urlController.text,
       label: labelController.text.trim().isEmpty
@@ -129,11 +115,11 @@ class EditProfileViewState extends State<EditProfileView> {
       ageSecretKey: ageSecretKeyController.text.trim().isEmpty
           ? null
           : ageSecretKeyController.text.trim(),
-      userAgent: userAgent.isEmpty ? null : userAgent,
       autoUpdate: autoUpdate,
       sendDeviceHeaders: sendDeviceHeaders,
       managed: managed,
       skipCertVerify: skipCertVerify,
+      userAgent: userAgent,
       autoUpdateDuration: Duration(
         minutes: int.parse(autoUpdateDurationController.text),
       ),
@@ -488,60 +474,6 @@ class EditProfileViewState extends State<EditProfileView> {
                 return null;
               },
             ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: TextFormField(
-            textInputAction: TextInputAction.next,
-            controller: userAgentController,
-            maxLines: 1,
-            minLines: 1,
-            decoration: InputDecoration(
-              labelText: appLocalizations.profileUserAgent,
-              hintText: appLocalizations.profileUserAgentHint,
-              suffixIcon: PopupMenuButton<String>(
-                icon: const Icon(Icons.history_rounded),
-                tooltip: appLocalizations.profileUserAgentHistory,
-                itemBuilder: (_) => [
-                  for (final item in _uaHistory)
-                    PopupMenuItem<String>(
-                      value: item,
-                      child: Text(
-                        item,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  if (_uaHistory.isNotEmpty)
-                    PopupMenuItem<String>(
-                      value: _clearUaHistoryValue,
-                      child: Text(appLocalizations.toolHistoryClear),
-                    ),
-                ],
-                onSelected: (value) async {
-                  if (value == _clearUaHistoryValue) {
-                    try {
-                      await ToolHistoryStore.instance.clear(
-                        ToolHistoryKey.userAgent,
-                      );
-                    } catch (_) {}
-                    if (mounted) {
-                      setState(() => _uaHistory = const []);
-                    }
-                    return;
-                  }
-                  userAgentController.text = value;
-                },
-              ),
-            ),
-            validator: (String? value) {
-              if (value == null) return null;
-              if (value.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f)) {
-                return appLocalizations.profileUserAgentInvalidDesc;
-              }
-              return null;
-            },
           ),
         ),
         Padding(

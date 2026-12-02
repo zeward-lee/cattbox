@@ -365,15 +365,6 @@ extension ProfileExtension on Profile {
         validate: validate,
         encodings: source.remote ? encodings : null,
       );
-      final customUa = userAgent?.trim();
-      if (customUa != null && customUa.isNotEmpty) {
-        try {
-          await ToolHistoryStore.instance.add(
-            ToolHistoryKey.userAgent,
-            customUa,
-          );
-        } catch (_) {}
-      }
       return profile.copyWith(lastUpdateDate: DateTime.now());
     } finally {
       await _deleteStaging(downloadPath);
