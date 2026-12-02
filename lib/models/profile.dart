@@ -368,7 +368,10 @@ extension ProfileExtension on Profile {
       final customUa = userAgent?.trim();
       if (customUa != null && customUa.isNotEmpty) {
         try {
-          await ToolHistoryStore.instance.add(userAgentHistoryKey, customUa);
+          await ToolHistoryStore.instance.add(
+            ToolHistoryKey.userAgent,
+            customUa,
+          );
         } catch (_) {}
       }
       return profile.copyWith(lastUpdateDate: DateTime.now());

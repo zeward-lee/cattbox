@@ -89,7 +89,7 @@ class EditProfileViewState extends State<EditProfileView> {
       text: widget.profile.userAgent ?? '',
     );
     unawaited(
-      ToolHistoryStore.instance.load(userAgentHistoryKey).then((items) {
+      ToolHistoryStore.instance.load(ToolHistoryKey.userAgent).then((items) {
         if (!mounted) return;
         setState(() => _uaHistory = items);
       }),
@@ -523,7 +523,7 @@ class EditProfileViewState extends State<EditProfileView> {
                   if (value == _clearUaHistoryValue) {
                     try {
                       await ToolHistoryStore.instance.clear(
-                        userAgentHistoryKey,
+                        ToolHistoryKey.userAgent,
                       );
                     } catch (_) {}
                     if (mounted) {
