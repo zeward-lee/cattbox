@@ -24,6 +24,13 @@
 
 ## 当前版本
 
+- **1.20.3**（2026-12-02）：合并上游 Bettbox v1.20.3（29 个提交）。
+  - Android 启动主流程移到原生层，UI 与内核通过 FFI 直连（删除 MethodChannel VPN 通道与双 isolate 常量）；快捷磁贴冷启动获得等价内核裸核启动效果，Tasker 等外部工具可纯后台控制；原生层+内核静态 PSS 约 38-40MB
+  - 清理 Android 16 VPN 升级 Bug 的强力 Patch workaround；流量轮询与低内存处理优化（新增 forceGc / getTrafficPair 导出）
+  - 工具箱：DNS 解析追踪页、DNS 配置查看器、hosts 处理修复、traceroute 工具；工具历史统一 ToolHistoryStore（枚举 key）
+  - 新增 Tailscale / ZeroTier / EasyTier overlay 节点；订阅可选 HWID 设备头（sendDeviceHeaders）；进程规则支持多包名；规则编辑种子记忆、脚本缓存按内容寻址
+  - 托管脚本公共 DNS 白名单大幅扩充；俄语翻译完善
+  - 本仓库侧：删除私有「订阅自定义 UA 手动输入 + 历史」功能（上游 pickUserAgent 选择器已覆盖，消除每次合并的冲突面）；其余私有面全量保留（私有协议族、smart 选路、内网规则集镜像、测速地址口径、防自环补丁、私网明文放行、cattbox 升级源指向）
 - **1.20.2**（2026-11-26）：合并上游 Bettbox v1.20.2（12 个提交）。
   - 内核空闲内存回收：内存清理分三档（普通 GC / 释放 OS 内存 / 只清空闲连接），内核流量忙时自动跳过
   - 切换代理模式时主动关闭旧连接；anytls / xhttp 等协议的空闲会话随网络切换回收
