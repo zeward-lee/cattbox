@@ -1,8 +1,7 @@
-package geodata
+package memconservative
 
 import (
 	"bufio"
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -13,43 +12,23 @@ import (
 )
 
 var (
-	ErrFailedToReadBytes            = errors.New("failed to read bytes")
-	ErrFailedToReadExpectedLenBytes = errors.New("failed to read expected length of bytes")
-	ErrInvalidGeodataFile           = errors.New("invalid geodata file")
-	ErrInvalidGeodataVarintLength   = errors.New("invalid geodata varint length")
-	ErrCodeNotFound                 = errors.New("code not found")
+	errFailedToReadBytes            = errors.New("failed to read bytes")
+	errFailedToReadExpectedLenBytes = errors.New("failed to read expected length of bytes")
+	errInvalidGeodataFile           = errors.New("invalid geodata file")
+	errInvalidGeodataVarintLength   = errors.New("invalid geodata varint length")
+	errCodeNotFound                 = errors.New("code not found")
 )
 
-func Decode(filename, code string) ([]byte, error) {
-	f, err := os.Open(filename)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open file: %s, base error: %s", filename, err.Error())
-	}
-	defer func(f *os.File) {
-		_ = f.Close()
-	}(f)
-
-	return DecodeReader(f, code)
-}
-
-func DecodeReader(f io.ReadSeeker, code string) ([]byte, error) {
-	return decode(f, code)
-}
-
-func DecodeBytes(data []byte, code string) ([]byte, error) {
-	return decode(bytes.NewReader(data), code)
-}
-
-func decode(f io.ReadSeeker, code string) ([]byte, error) {
+func emitBytes(f io.ReadSeeker, code string) ([]byte, error) {
 	reader := bufio.NewReaderSize(f, 16*1024)
 	readError := func(err error) error {
 		switch err {
 		case io.EOF:
-			return ErrCodeNotFound
+			return errCodeNotFound
 		case io.ErrUnexpectedEOF:
-			return ErrFailedToReadExpectedLenBytes
+			return errFailedToReadExpectedLenBytes
 		default:
-			return ErrFailedToReadBytes
+			return errFailedToReadBytes
 		}
 	}
 	var lengthBytes []byte
@@ -64,7 +43,7 @@ func decode(f io.ReadSeeker, code string) ([]byte, error) {
 			if b < 128 {
 				n, size := protowire.ConsumeVarint(lengthBytes)
 				if size < 0 {
-					return 0, ErrInvalidGeodataVarintLength
+					return 0, errInvalidGeodataVarintLength
 				}
 				return n, nil
 			}
@@ -76,7 +55,7 @@ func decode(f io.ReadSeeker, code string) ([]byte, error) {
 			return nil, readError(err)
 		}
 		if b != 10 {
-			return nil, ErrInvalidGeodataFile
+			return nil, errInvalidGeodataFile
 		}
 		length, err := readLength()
 		if err != nil {
@@ -87,7 +66,7 @@ func decode(f io.ReadSeeker, code string) ([]byte, error) {
 			return nil, readError(err)
 		}
 		if b != 10 {
-			return nil, ErrInvalidGeodataFile
+			return nil, errInvalidGeodataFile
 		}
 		codeLength, err := readLength()
 		if err != nil {
@@ -105,7 +84,7 @@ func decode(f io.ReadSeeker, code string) ([]byte, error) {
 			n += copy(result[n:], name)
 			if _, err := io.ReadFull(reader, result[n:]); err != nil {
 				if err == io.EOF {
-					return nil, ErrFailedToReadExpectedLenBytes
+					return nil, errFailedToReadExpectedLenBytes
 				}
 				return nil, readError(err)
 			}
@@ -119,7 +98,23 @@ func decode(f io.ReadSeeker, code string) ([]byte, error) {
 			reader.Reset(f)
 		}
 		if err != nil {
-			return nil, ErrFailedToReadBytes
+			return nil, errFailedToReadBytes
 		}
 	}
+}
+
+func Decode(filename, code string) ([]byte, error) {
+	f, err := os.Open(filename)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open file: %s, base error: %s", filename, err.Error())
+	}
+	defer func(f *os.File) {
+		_ = f.Close()
+	}(f)
+
+	geoBytes, err := emitBytes(f, code)
+	if err != nil {
+		return nil, err
+	}
+	return geoBytes, nil
 }

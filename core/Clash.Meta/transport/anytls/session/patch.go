@@ -1,7 +1,20 @@
-// 本文件由上游 v1.20.2 的 transport/anytls/session/patch.go 裁剪而来，仅保留 CloseIdle；
-// 上游那个依赖 once 字段做惰性初始化的清理启动方法已删除（本地 Client 结构体无该字段），
-// 即时初始化职责由本地 session/client.go 的 NewClient 承担。
 package session
+
+import (
+	"github.com/metacubex/mihomo/transport/anytls/skiplist"
+	"github.com/metacubex/mihomo/transport/anytls/util"
+)
+
+func (c *Client) startIdleCleanup() {
+	c.idleCleanupOnce.Do(func() {
+		c.idleSessionLock.Lock()
+		c.idleSession = skiplist.NewSkipList[uint64, *Session]()
+		c.idleSessionLock.Unlock()
+		if !c.disableReuse {
+			util.StartRoutine(c.die, c.idleSessionCheckInterval, c.idleCleanup)
+		}
+	})
+}
 
 func (c *Client) CloseIdle() {
 	c.idleSessionLock.Lock()

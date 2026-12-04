@@ -2,11 +2,11 @@ package statistic
 
 import (
 	"os"
+	"runtime/metrics"
 	"time"
 
 	"github.com/metacubex/mihomo/common/atomic"
 	"github.com/metacubex/mihomo/common/xsync"
-	"github.com/metacubex/mihomo/component/memory"
 )
 
 var IsDirectFunc func(string) bool
@@ -35,7 +35,6 @@ func init() {
 
 type Manager struct {
 	connections        xsync.Map[string, Tracker]
-	smartTarget        xsync.Map[string, *xsync.Map[string, bool]]
 	uploadTemp         atomic.Int64
 	downloadTemp       atomic.Int64
 	uploadBlip         atomic.Int64
@@ -54,12 +53,10 @@ type Manager struct {
 
 func (m *Manager) Join(c Tracker) {
 	m.connections.Store(c.ID(), c)
-	m.joinSmartTarget(c)
 }
 
 func (m *Manager) Leave(c Tracker) {
 	m.connections.Delete(c.ID())
-	m.leaveSmartTarget(c)
 	if DefaultRequestNotify != nil {
 		DefaultRequestNotify(c)
 	}
@@ -110,6 +107,7 @@ func (m *Manager) Memory() uint64 {
 }
 
 func (m *Manager) Snapshot() *Snapshot {
+	m.updateMemory()
 	var connections []*TrackerInfo
 	m.Range(func(c Tracker) bool {
 		connections = append(connections, c.Info())
@@ -121,14 +119,6 @@ func (m *Manager) Snapshot() *Snapshot {
 		Connections:   connections,
 		Memory:        m.memory,
 	}
-}
-
-func (m *Manager) updateMemory() {
-	stat, err := memory.GetMemoryInfo(m.pid)
-	if err != nil {
-		return
-	}
-	m.memory = stat.RSS
 }
 
 func (m *Manager) ResetStatistic() {
@@ -145,6 +135,22 @@ func (m *Manager) ResetStatistic() {
 	m.proxyDownloadTemp.Store(0)
 	m.proxyDownloadBlip.Store(0)
 	m.proxyDownloadTotal.Store(0)
+}
+
+func (m *Manager) updateMemory() {
+	samples := []metrics.Sample{
+		{Name: "/memory/classes/heap/objects:bytes"},
+		{Name: "/memory/classes/heap/unused:bytes"},
+		{Name: "/memory/classes/heap/stacks:bytes"},
+	}
+	metrics.Read(samples)
+	var inuse uint64
+	for _, sample := range samples {
+		if sample.Value.Kind() == metrics.KindUint64 {
+			inuse += sample.Value.Uint64()
+		}
+	}
+	m.memory = inuse
 }
 
 func (m *Manager) handle() {
@@ -164,50 +170,3 @@ type Snapshot struct {
 	Connections   []*TrackerInfo `json:"connections"`
 	Memory        uint64         `json:"memory"`
 }
-
-func (m *Manager) joinSmartTarget(c Tracker) {
-	info := c.Info()
-	target := info.Metadata.SmartTarget
-
-	if target == "" {
-		return
-	}
-
-	id := c.ID()
-
-	result, _ := m.smartTarget.LoadOrStoreFn(target, func() *xsync.Map[string, bool] {
-		return xsync.NewMap[string, bool]()
-	})
-	result.Store(id, true)
-}
-
-func (m *Manager) leaveSmartTarget(c Tracker) {
-	info := c.Info()
-	target := info.Metadata.SmartTarget
-
-	if target == "" {
-		return
-	}
-
-	id := c.ID()
-
-	m.smartTarget.Compute(target, func(result *xsync.Map[string, bool], loaded bool) (*xsync.Map[string, bool], xsync.ComputeOp) {
-		if loaded {
-			result.Delete(id)
-			if result.IsEmpty() {
-				return result, xsync.DeleteOp
-			}
-			return result, xsync.UpdateOp
-		}
-		return result, xsync.CancelOp
-	})
-}
-
-func (m *Manager) RangeSmartTarget(target string, fn func(id string) bool) {
-	if result, ok := m.smartTarget.Load(target); ok {
-		result.Range(func(id string, _ bool) bool {
-			return fn(id)
-		})
-	}
-}
-

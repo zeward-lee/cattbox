@@ -13,21 +13,6 @@
       "exempt": true
     },
     {
-      "id": "smart-group",
-      "desc": "智能分组（smart group）出站策略组",
-      "files": [
-        "core/Clash.Meta/adapter/outboundgroup/smart.go"
-      ],
-      "symbols": [
-        "outboundgroup\\.Smart",
-        "\"smart\""
-      ],
-      "scope": [
-        "core"
-      ],
-      "exempt": false
-    },
-    {
       "id": "private-host-direct",
       "desc": "私网/回环地址强制直连；上游若出现 isPrivateHost 或等价实现，判定为应删我们的补丁",
       "files": [

@@ -29,7 +29,6 @@ const ruleOptionsEnable = {
   'AdBlock': true,
 
   '极简国内外分流模式': false,
-  '智能选路（smart）': true,
   '生成地区自动选择组': false,
   '隐藏地区手动选择组': false,
   '分流组添加所有节点': false,
@@ -940,34 +939,12 @@ function filterAndNormalizeProxies(config) {
 
 /**
  * 构建地区策略组，可附带自动选择组
- * 智能选路（smart）开启时：地区组直接生成 smart 类型策略组，不再嵌套 select + url-test
  */
 function createRegionGroup(name, icon, proxies, userNodes) {
   const generateRegionAutoSelectEnabled = ruleOptionsEnable.生成地区自动选择组 || ruleOptionsEnable.隐藏地区手动选择组;
   const hideManualSelectGroupEnabled = ruleOptionsEnable.隐藏地区手动选择组;
   const region = userNodes ? { 'x-region': name } : {};
   const regionNodes = userNodes?.length ? { 'x-region-nodes': userNodes } : {};
-  const smartRoutingEnabled = ruleOptionsEnable['智能选路（smart）'];
-
-  if (smartRoutingEnabled) {
-    return [
-      {
-        ...groupBaseOption,
-        type: 'smart',
-        name,
-        icon,
-        ...region,
-        ...regionNodes,
-        proxies,
-        // 跨境链路 5ms 抖动就重排会导致出口 IP 频繁跳动
-        tolerance: 50,
-        interval: 600,
-        // 首次连接不等健康检查完成
-        lazy: false,
-        hidden: hideManualSelectGroupEnabled,
-      },
-    ];
-  }
 
   if (generateRegionAutoSelectEnabled) {
     const urlTestName = `${name}-自动选择`;
@@ -1224,10 +1201,7 @@ function buildFunctionalGroups(filteredProxies, generatedRegionGroups) {
   const finalRuleProviders = { ...baseRuleProviders };
 
   const allProxiesNames = filteredProxies.map((p) => p.name);
-  // 地区组可能是 select（默认）或 smart（智能选路开启），两者都要进默认代理/分流的候选列表
-  const groupNamesOfSelect = generatedRegionGroups
-    .filter((g) => g.type === 'select' || g.type === 'smart')
-    .map((g) => g.name);
+  const groupNamesOfSelect = generatedRegionGroups.filter((g) => g.type === 'select').map((g) => g.name);
   const baseGroupNames = baseGroups.filter((g) => ruleOptionsEnable[g.name]).map((g) => g.name);
 
   if (minimalModeEnabled) {
