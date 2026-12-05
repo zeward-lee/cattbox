@@ -169,7 +169,13 @@ func ParseProxyGroup(config map[string]any, proxyMap map[string]C.Proxy, provide
 	}
 
 	switch groupOption.Type {
-	case "url-test":
+	case "smart", "url-test":
+		// `smart` is a legacy alias for latency auto-select with tolerance;
+		// the smart routing engine was removed in Bettbox v1.20.3, so treat it
+		// as `url-test` (which already honors `tolerance`, `interval` and `lazy`).
+		if groupOption.Type == "smart" {
+			log.Warnln("group [%s]: legacy type 'smart' is treated as 'url-test'", groupName)
+		}
 		opt := URLTestOption{}
 		err = decoder.Decode(config, &opt)
 		if err != nil {

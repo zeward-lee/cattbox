@@ -1028,11 +1028,17 @@ class AppController {
     final prefs = await preferences.sharedPreferencesCompleter.future;
     final lastVersion = prefs?.getString(lastManagedScriptVersionKey);
     if (lastVersion == currentVersion) return;
-    await prefs?.setString(lastManagedScriptVersionKey, currentVersion);
-    final hasBundles = _ref.read(profilesProvider).any((p) => p.bundle != null);
-    if (hasBundles) {
-      generateAllBundles();
+    final managedBundleIds = [
+      for (final profile in _ref.read(profilesProvider))
+        if (profile.bundle != null && profile.isManaged) profile.id,
+    ];
+    // Rebuild every managed bundle and only record the new version once all of
+    // them succeed; a failed or interrupted upgrade keeps the old marker so it
+    // retries on the next launch instead of leaving stale bundles behind.
+    for (final id in managedBundleIds) {
+      if (!await _generateBundleReported(id)) return;
     }
+    await prefs?.setString(lastManagedScriptVersionKey, currentVersion);
     final current = _ref.read(currentProfileProvider);
     if (current != null && current.runsManagedScript) {
       applyProfileDebounce(silence: true);
@@ -1053,16 +1059,22 @@ class AppController {
     final ids = _pendingBundleIds.toList();
     _pendingBundleIds.clear();
     for (final id in ids) {
-      try {
-        await generateBundle(id);
-      } catch (e) {
-        final label = _ref.read(profilesProvider).getProfile(id)?.label ?? id;
-        commonPrint.error(
-          'Generate $label failed: ${e.formatErrorLog}',
-          module: 'Profile',
-        );
-        globalState.showNotifier('$label: ${e.formatError}');
-      }
+      await _generateBundleReported(id);
+    }
+  }
+
+  Future<bool> _generateBundleReported(String id) async {
+    try {
+      await generateBundle(id);
+      return true;
+    } catch (e) {
+      final label = _ref.read(profilesProvider).getProfile(id)?.label ?? id;
+      commonPrint.error(
+        'Generate $label failed: ${e.formatErrorLog}',
+        module: 'Profile',
+      );
+      globalState.showNotifier('$label: ${e.formatError}');
+      return false;
     }
   }
 

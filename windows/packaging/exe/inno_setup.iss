@@ -304,6 +304,15 @@ begin
   begin
     { Let Inno Setup try CloseApplications first; force-kill any leftovers before files are copied. }
     ForceKillProcesses(False);
+
+    { Remove stale {app}\data (bundled flutter_assets) left by a previous same-version
+      install: with "ignoreversion", old files may be kept and re-served as type:smart.
+      User config / profiles live under %APPDATA%, not in {app}\data, so they are
+      untouched. The [Files] stage re-installs a fresh {app}\data afterwards. }
+    if DirExists(ExpandConstant('{app}\data')) then
+    begin
+      DelTree(ExpandConstant('{app}\data'), True, True, True);
+    end;
   end;
 
   if CurStep = ssPostInstall then
