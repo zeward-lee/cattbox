@@ -305,10 +305,9 @@ begin
     { Let Inno Setup try CloseApplications first; force-kill any leftovers before files are copied. }
     ForceKillProcesses(False);
 
-    { Remove stale {app}\data (bundled flutter_assets) left by a previous same-version
-      install: with "ignoreversion", old files may be kept and re-served as type:smart.
-      User config / profiles live under %APPDATA%, not in {app}\data, so they are
-      untouched. The [Files] stage re-installs a fresh {app}\data afterwards. }
+    { Remove the old bundled Flutter assets before replacing them; with "ignoreversion",
+      same-version installs may otherwise keep stale files and still generate type:smart.
+      User config and profiles live under %APPDATA% and remain untouched. }
     if DirExists(ExpandConstant('{app}\data')) and
        not DelTree(ExpandConstant('{app}\data'), True, True, True) then
       RaiseException('Failed to remove the previous application data directory. Close Bettbox and retry.');
