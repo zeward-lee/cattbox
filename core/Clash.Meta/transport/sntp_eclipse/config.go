@@ -41,7 +41,9 @@ type ClientConfig struct {
 	// ServerPublicKey is the node's static X25519 public key, base64url
 	// (43 chars, no padding) or standard base64.
 	ServerPublicKey string
-	// UUID is the 32 hex characters sent verbatim as the hello "meta" field.
+	// UUID is the credential sent verbatim as the hello "meta" field: either
+	// the legacy 32 hex characters, or the new "tk1.<id>.<ts>.<32hex>" token
+	// (54 ASCII bytes, passed through whole).
 	UUID string
 	// HandshakeTimeout defaults to 10s when zero.
 	HandshakeTimeout time.Duration
@@ -103,19 +105,61 @@ func DecodeServerPublicKey(s string) ([32]byte, error) {
 	return out, nil
 }
 
-// DecodeUUID returns the 32 ASCII bytes of the uuid hex string. The vendor
-// sends the *text* form inside hello's meta field (§10.4), not the 16 raw
-// bytes, so a 32 hex string is required (a dashed UUID or a 16 byte value is
-// rejected rather than silently mangled).
-func DecodeUUID(s string) ([32]byte, error) {
-	var out [32]byte
+// DecodeUUID returns the ASCII bytes the vendor client writes into hello's
+// meta field (§10.4). Two spellings are accepted, both sent verbatim (the
+// vendor sends the *text* form, not raw bytes):
+//
+//   - legacy: a bare 32-character hex string (a dashed UUID or a 16-byte
+//     value is rejected rather than silently mangled);
+//   - credential token: "tk1.<account-id>.<unix-ts>.<32hex>", passed through
+//     whole. The id/ts segments are decimal and the tail is 32 hex; the token
+//     length is variable but the whole string is what goes on the wire.
+func DecodeUUID(s string) ([]byte, error) {
 	id := strings.TrimSpace(s)
+	if id == "" {
+		return nil, errors.New("sntp-eclipse: uuid is empty")
+	}
+	if rest, ok := strings.CutPrefix(id, "tk1."); ok {
+		parts := strings.Split(rest, ".")
+		if len(parts) != 3 {
+			return nil, fmt.Errorf("sntp-eclipse: tk1 token must be tk1.<id>.<ts>.<32hex>, got %q", id)
+		}
+		for _, p := range parts[:2] {
+			if !isDecimal(p) {
+				return nil, fmt.Errorf("sntp-eclipse: tk1 token id/timestamp segment must be decimal, got %q", p)
+			}
+		}
+		tail := parts[2]
+		if len(tail) != 32 {
+			return nil, fmt.Errorf("sntp-eclipse: tk1 token tail must be 32 hex characters, got %d", len(tail))
+		}
+		if _, err := hex.DecodeString(tail); err != nil {
+			return nil, fmt.Errorf("sntp-eclipse: tk1 token tail is not hex: %w", err)
+		}
+		out := make([]byte, len(id))
+		copy(out, id)
+		return out, nil
+	}
 	if len(id) != 32 {
-		return out, fmt.Errorf("sntp-eclipse: uuid must be 32 hex characters, got %d", len(id))
+		return nil, fmt.Errorf("sntp-eclipse: uuid must be 32 hex characters or tk1.<id>.<ts>.<32hex>, got %d", len(id))
 	}
 	if _, err := hex.DecodeString(id); err != nil {
-		return out, fmt.Errorf("sntp-eclipse: uuid is not hex: %w", err)
+		return nil, fmt.Errorf("sntp-eclipse: uuid is not hex: %w", err)
 	}
-	copy(out[:], id)
+	out := make([]byte, len(id))
+	copy(out, id)
 	return out, nil
+}
+
+// isDecimal reports whether s is non-empty and contains only ASCII digits.
+func isDecimal(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }

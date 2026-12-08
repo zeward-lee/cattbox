@@ -38,7 +38,8 @@ type SNTPEclipseOption struct {
 	// extractor rewrites it to the IP resolved through the private DoH.
 	Server string `proxy:"server"`
 	Port   int    `proxy:"port"`
-	// UUID is the 32 hex characters sent verbatim as hello's meta field.
+	// UUID is the credential sent verbatim as hello's meta field: legacy 32
+	// hex characters, or the new "tk1.<id>.<ts>.<32hex>" token.
 	UUID string `proxy:"uuid"`
 	// ServerPublicKey is the node's static X25519 public key, base64url.
 	ServerPublicKey string `proxy:"server-public-key"`

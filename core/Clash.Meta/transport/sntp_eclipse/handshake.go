@@ -14,8 +14,9 @@ import (
 // Layout (§11.4):
 //
 //	BE16 outer_len (574) || BE16 hello_len (74) || hello || random padding
-//	hello = ver(3) cmd(1) BE64 unix_seconds || nonce16 || u8 meta_len(32)
-//	        || meta(32 ASCII uuid) || BE16 host_len || host || BE16 port
+//	hello = ver(3) cmd(1) BE64 unix_seconds || nonce16 || u8 meta_len
+//	        || meta(ASCII uuid / tk1 token, variable length) || BE16 host_len
+//	        || host || BE16 port
 type helloRecord struct {
 	OuterLen   uint16
 	HelloLen   uint16
@@ -32,7 +33,7 @@ type helloRecord struct {
 // buildHello seals the first record and returns the full on-wire frame
 // (prefix48 || hdr18 || body_ct) together with its transcript hash, which the
 // server reply's AAD is bound to (§12.1).
-func buildHello(prefix []byte, keys [4][keySize]byte, target Target, uuidASCII [32]byte, now time.Time) ([]byte, [32]byte, error) {
+func buildHello(prefix []byte, keys [4][keySize]byte, target Target, uuidASCII []byte, now time.Time) ([]byte, [32]byte, error) {
 	var transcript [32]byte
 
 	hdrAEAD, err := newAEAD(keys[0])
@@ -54,7 +55,7 @@ func buildHello(prefix []byte, keys [4][keySize]byte, target Target, uuidASCII [
 	inner = binary.BigEndian.AppendUint64(inner, uint64(now.Unix()))
 	inner = append(inner, innerNonce[:]...)
 	inner = append(inner, byte(len(uuidASCII)))
-	inner = append(inner, uuidASCII[:]...)
+	inner = append(inner, uuidASCII...)
 	if len(target.Host) > 0xffff {
 		return nil, transcript, errors.New("sntp-eclipse: target host is too long")
 	}

@@ -503,7 +503,7 @@ func TestDecodeConfigFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DecodeUUID: %v", err)
 	}
-	if string(id[:]) != "000102030405060708090a0b0c0d0e0f" {
+	if string(id) != "000102030405060708090a0b0c0d0e0f" {
 		t.Fatalf("uuid bytes = %q", id)
 	}
 	if _, err := DecodeUUID("00010203-0405-0607-0809-0a0b0c0d0e0f"); err == nil {
@@ -511,6 +511,36 @@ func TestDecodeConfigFields(t *testing.T) {
 	}
 	if _, err := DecodeUUID("zz0102030405060708090a0b0c0d0e0f"); err == nil {
 		t.Fatal("non-hex uuid must be rejected")
+	}
+	if _, err := DecodeUUID(""); err == nil {
+		t.Fatal("empty uuid must be rejected")
+	}
+
+	// tk1 credential token: passed through whole (54 ASCII bytes), never the
+	// hex tail alone.
+	tok := "tk1.119560.1796760000.73d2755c15e74dd1e5c010c961dbbd5c"
+	got, err := DecodeUUID(tok)
+	if err != nil {
+		t.Fatalf("DecodeUUID tk1: %v", err)
+	}
+	if string(got) != tok {
+		t.Fatalf("tk1 bytes = %q, want %q", got, tok)
+	}
+	if len(got) != 54 {
+		t.Fatalf("tk1 token length = %d, want 54", len(got))
+	}
+	// Malformed tk1 tokens must fail closed, not fall back to 32-hex parsing.
+	if _, err := DecodeUUID("tk1.119560.1796760000.zzd2755c15e74dd1e5c010c961dbbd5c"); err == nil {
+		t.Fatal("tk1 token with non-hex tail must be rejected")
+	}
+	if _, err := DecodeUUID("tk1.119560.1796760000.73d2755c15e74dd1e5c010c961dbbd5"); err == nil {
+		t.Fatal("tk1 token with short tail must be rejected")
+	}
+	if _, err := DecodeUUID("tk1.abc.1796760000.73d2755c15e74dd1e5c010c961dbbd5c"); err == nil {
+		t.Fatal("tk1 token with non-decimal id must be rejected")
+	}
+	if _, err := DecodeUUID("tk1.119560.1796760000"); err == nil {
+		t.Fatal("tk1 token with missing tail must be rejected")
 	}
 
 	// base64url (unpadded) and padded spellings of the same 32 bytes.
@@ -559,8 +589,7 @@ func TestBuildHelloFrameLayout(t *testing.T) {
 	for i := range prefix {
 		prefix[i] = byte(i)
 	}
-	var uuid [32]byte
-	copy(uuid[:], "00112233445566778899aabbccddeeff")
+	uuid := []byte("00112233445566778899aabbccddeeff")
 
 	frame, transcript, err := buildHello(prefix[:], keys, Target{Host: "example.com", Port: 80}, uuid, time.Unix(1794891190, 0))
 	if err != nil {
@@ -594,7 +623,7 @@ func TestBuildHelloFrameLayout(t *testing.T) {
 	if rec.Host != "example.com" || rec.Port != 80 || rec.Timestamp != 1794891190 {
 		t.Fatalf("target/timestamp = %s:%d %d", rec.Host, rec.Port, rec.Timestamp)
 	}
-	if string(rec.Meta) != string(uuid[:]) {
+	if string(rec.Meta) != string(uuid) {
 		t.Fatalf("meta = %q", rec.Meta)
 	}
 	if len(plain) != helloPlaintextLen {
@@ -604,6 +633,58 @@ func TestBuildHelloFrameLayout(t *testing.T) {
 	// construction (independent randomness).
 	if bytes.Equal(rec.Nonce[:], prefix[32:]) {
 		t.Fatal("hello nonce must be independent from the prefix nonce")
+	}
+}
+
+// TestBuildHelloTK1Token pins the variable-length meta framing for the new
+// credential token: the full "tk1.<id>.<ts>.<32hex>" string (54 ASCII bytes)
+// is carried verbatim, and the hello length grows to match (74 -> 96).
+func TestBuildHelloTK1Token(t *testing.T) {
+	saved := randReader
+	defer func() { randReader = saved }()
+	randReader = bytes.NewReader(bytes.Repeat([]byte{0x5a}, 4096))
+
+	keys := [4][keySize]byte{}
+	for i := range keys {
+		keys[i][i] = 0x10 + byte(i)
+	}
+	var prefix [48]byte
+	for i := range prefix {
+		prefix[i] = byte(i)
+	}
+	tok := []byte("tk1.119560.1796760000.73d2755c15e74dd1e5c010c961dbbd5c")
+	if len(tok) != 54 {
+		t.Fatalf("token length = %d, want 54", len(tok))
+	}
+
+	frame, _, err := buildHello(prefix[:], keys, Target{Host: "example.com", Port: 80}, tok, time.Unix(1794891190, 0))
+	if err != nil {
+		t.Fatalf("buildHello: %v", err)
+	}
+
+	hdrAEAD, _ := newAEAD(keys[0])
+	bodyAEAD, _ := newAEAD(keys[1])
+	bodyLen, err := openHeader(hdrAEAD, 0, prefix[:], frame[len(prefix):len(prefix)+headerSize])
+	if err != nil {
+		t.Fatalf("open tk1 hello header: %v", err)
+	}
+	plain, err := openBody(bodyAEAD, 0, prefix[:], frame[len(prefix):len(prefix)+headerSize],
+		frame[len(prefix)+headerSize:len(prefix)+headerSize+bodyLen])
+	if err != nil {
+		t.Fatalf("open tk1 hello body: %v", err)
+	}
+	rec, err := parseHello(plain)
+	if err != nil {
+		t.Fatalf("parse tk1 hello: %v", err)
+	}
+	if string(rec.Meta) != string(tok) {
+		t.Fatalf("meta = %q, want %q", rec.Meta, tok)
+	}
+	if rec.HelloLen != 96 {
+		t.Fatalf("hello len = %d, want 96 (74 + 22 extra meta bytes)", rec.HelloLen)
+	}
+	if len(plain) != helloPlaintextLen {
+		t.Fatalf("plaintext len = %d, want %d", len(plain), helloPlaintextLen)
 	}
 }
 
