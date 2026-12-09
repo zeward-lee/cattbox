@@ -16,6 +16,7 @@ import 'package:bett_box/state.dart';
 import 'package:bett_box/widgets/dialog.dart';
 import 'package:bett_box/widgets/input.dart';
 import 'package:collection/collection.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,7 +38,7 @@ import 'common/profile_recovery.dart';
 import 'models/models.dart';
 import 'views/config/network.dart' show showVpnRestartTip;
 import 'views/profiles/override_profile.dart';
-import 'views/proxies/common.dart' show cancelDelayTests, delayTest;
+import 'views/proxies/common.dart' show cancelDelayTests;
 
 class _RecoveryApplyException implements Exception {
   const _RecoveryApplyException(this.error);
@@ -75,6 +76,7 @@ class AppController {
   bool _isAutoBackupPending = false;
   bool _isAutoBackupRunning = false;
   bool _isAutoBackupSuppressed = false;
+  bool _autoStartPending = false;
 
   static const _autoBackupFingerprintKey = 'auto_backup_fingerprint';
 
@@ -224,6 +226,7 @@ class AppController {
   }
 
   Future<void> updateStatus(bool isStart) {
+    _autoStartPending = false;
     return _coreLifecycleLock.synchronized(() => _updateStatus(isStart));
   }
 
@@ -1738,23 +1741,6 @@ class AppController {
       await clashCore.closeGroupConnections(groupName);
     }
     addCheckIp();
-    unawaited(_retestDialerDependents(groupName));
-  }
-
-  Future<void> _retestDialerDependents(String groupName) async {
-    try {
-      final names = (await clashCore.getDialerDependents(groupName)).toSet();
-      if (names.isEmpty) return;
-      final proxies = <String, Proxy>{
-        for (final group in getCurrentGroups())
-          for (final proxy in group.all)
-            if (names.contains(proxy.name)) proxy.name: proxy,
-      };
-      if (proxies.isEmpty) return;
-      await delayTest(proxies.values.toList());
-    } catch (e) {
-      commonPrint.warn('Dialer dependents retest failed: $e');
-    }
   }
 
   Future<void> handleBackOrExit() async {
@@ -1804,6 +1790,25 @@ class AppController {
     globalState.isExiting = true;
 
     try {
+      if (system.isAndroid) {
+        final isSmartStopped =
+            await vpn_service.service?.isSmartStopped().catchError(
+              (_) => false,
+            ) ??
+            false;
+        final isRunning =
+            isSmartStopped ||
+            globalState.isStart ||
+            _ref.read(runTimeProvider.notifier).isStart;
+        if (isRunning) {
+          try {
+            await updateStatus(false).timeout(const Duration(seconds: 3));
+          } catch (e) {
+            commonPrint.warn('Stop before exit failed: $e');
+            await vpn_service.service?.stopVpn();
+          }
+        }
+      }
       if (system.isDesktop) {
         try {
           await trayManager.destroy();
@@ -1836,12 +1841,13 @@ class AppController {
       if (!exitLock.isCompleted) {
         exitLock.complete();
       }
-      unawaited(system.exit());
+      await system.exit();
     }
   }
 
   Future<void> handleClear() async {
     await preferences.clearPreferences();
+    await cleanWallpapers();
     commonPrint.log('Preferences cleared');
     globalState.config = Config(
       themeProps: defaultThemeProps,
@@ -2206,6 +2212,10 @@ class AppController {
       commonPrint.error(details.exceptionAsString(), module: 'UI');
     };
 
+    await _handlePreference();
+    if (globalState.isExiting) return;
+    if (!await _handleDisclaimer()) return;
+
     vpn_service.service?.addNativeEventCallback((method, arguments) async {
       if (method == 'log') {
         final data = arguments as Map? ?? const {};
@@ -2283,8 +2293,6 @@ class AppController {
     await syncDesktopRuntimeState(preferCurrentState: true);
     await updateTray(true, false, true);
 
-    await _handlePreference();
-    await _handlerDisclaimer();
     if (system.isWindows) {
       unawaited(
         setProcessPriority(
@@ -2378,16 +2386,60 @@ class AppController {
         hasProfile && !isSmartStopped && (globalState.isStart || autoStart);
 
     if (shouldStart) {
-      try {
-        await updateStatus(true);
-      } catch (e) {
-        commonPrint.error('Auto start failed: $e');
+      if (await _shouldDelayAutoStart()) {
+        _autoStartPending = true;
         await applyProfile();
-        addCheckIpNumDebounce();
+        unawaited(_autoStartWhenConnected());
+        return;
       }
+      await _autoStart();
     } else {
       await applyProfile();
       addCheckIpNumDebounce();
+    }
+  }
+
+  Future<void> _autoStart() async {
+    try {
+      await updateStatus(true);
+    } catch (e) {
+      commonPrint.error('Auto start failed: $e');
+      await applyProfile();
+      addCheckIpNumDebounce();
+    }
+  }
+
+  Future<bool> _shouldDelayAutoStart() async {
+    if (!system.isDesktop || globalState.isStart) return false;
+    final (autoLaunch, autoRun) = _ref.read(
+      appSettingProvider.select((state) => (state.autoLaunch, state.autoRun)),
+    );
+    if (!autoLaunch || !autoRun) return false;
+    return !await _hasNetwork();
+  }
+
+  Future<void> _autoStartWhenConnected() async {
+    commonPrint.log('Auto start delayed, waiting for network');
+    final stopwatch = Stopwatch()..start();
+    while (_autoStartPending &&
+        !globalState.isExiting &&
+        stopwatch.elapsed < const Duration(seconds: 10)) {
+      await Future.delayed(const Duration(seconds: 1));
+      if (await _hasNetwork()) break;
+    }
+    if (!_autoStartPending || globalState.isExiting) return;
+    await _autoStart();
+  }
+
+  Future<bool> _hasNetwork() async {
+    try {
+      final results = await Connectivity().checkConnectivity().timeout(
+        const Duration(seconds: 2),
+      );
+      return results.any((result) => result != ConnectivityResult.none);
+    } catch (e) {
+      commonPrint.warn('Check network failed: $e');
+      return true;
     }
   }
 
@@ -2512,45 +2564,76 @@ class AppController {
     });
   }
 
-  Future<bool> showDisclaimer() async {
+  Future<bool?> showDisclaimer({bool requireAccept = false}) async {
+    final mustAccept =
+        requireAccept || !_ref.read(appSettingProvider).disclaimerAccepted;
     return await globalState.showCommonDialog<bool>(
-          dismissible: false,
-          child: CommonDialog(
-            title: appLocalizations.disclaimer,
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.of(context).pop<bool>(false);
-                },
-                child: Text(appLocalizations.exit),
-              ),
-              TextButton(
-                onPressed: () {
+      dismissible: !mustAccept,
+      child: Builder(
+        builder: (dialogContext) => CommonDialog(
+          title: appLocalizations.disclaimer,
+          canPop: !mustAccept,
+          actions: [
+            TextButton(
+              style: mustAccept
+                  ? null
+                  : TextButton.styleFrom(
+                      foregroundColor: dialogContext.colorScheme.error,
+                    ),
+              onPressed: () {
+                if (!mustAccept) {
+                  _ref
+                      .read(appSettingProvider.notifier)
+                      .updateState(
+                        (state) => state.copyWith(disclaimerAccepted: false),
+                      );
+                }
+                Navigator.of(dialogContext).pop<bool>(false);
+              },
+              child: Text(appLocalizations.exit),
+            ),
+            TextButton(
+              onPressed: () {
+                if (mustAccept) {
                   _ref
                       .read(appSettingProvider.notifier)
                       .updateState(
                         (state) => state.copyWith(disclaimerAccepted: true),
                       );
-                  Navigator.of(context).pop<bool>(true);
-                },
-                child: Text(appLocalizations.agree),
+                }
+                Navigator.of(dialogContext).pop<bool>(true);
+              },
+              child: Text(
+                mustAccept ? appLocalizations.agree : appLocalizations.close,
               ),
-            ],
-            child: SelectableText(appLocalizations.disclaimerDesc),
-          ),
-        ) ??
-        false;
+            ),
+          ],
+          child: SelectableText(appLocalizations.disclaimerDesc),
+        ),
+      ),
+    );
   }
 
-  Future<void> _handlerDisclaimer() async {
-    if (_ref.read(appSettingProvider).disclaimerAccepted) {
-      return;
-    }
-    final isDisclaimerAccepted = await showDisclaimer();
-    if (!isDisclaimerAccepted) {
+  Future<void> openDisclaimer() async {
+    final accepted = await showDisclaimer();
+    if (accepted == false) {
       await handleExit();
     }
-    return;
+  }
+
+  Future<bool> _handleDisclaimer() async {
+    if (_ref.read(appSettingProvider).disclaimerAccepted) {
+      return true;
+    }
+    if (system.isDesktop) {
+      await window?.show();
+    }
+    final accepted = await showDisclaimer(requireAccept: true) ?? false;
+    if (!accepted) {
+      await handleExit();
+      return false;
+    }
+    return true;
   }
 
   Future<void> addProfileFormURL(String url, {String? ageSecretKey}) async {
@@ -2587,22 +2670,10 @@ class AppController {
     }
     if (!context.mounted) return;
 
-    const allowedExtensions = {'.yaml', '.yml', '.json', ''};
-    final validFiles = platformFiles
-        .where(
-          (file) =>
-              allowedExtensions.contains(extension(file.name).toLowerCase()),
-        )
-        .toList();
-
-    if (validFiles.isEmpty) {
-      return;
-    }
-
     _ref.read(loadingProvider.notifier).value = true;
     int successCount = 0;
     try {
-      for (final platformFile in validFiles) {
+      for (final platformFile in platformFiles) {
         try {
           final bytes = await platformFile.readAsBytes();
           if (bytes.isEmpty) continue;
@@ -2682,7 +2753,11 @@ class AppController {
       if (isExists) {
         await profileFile.delete(recursive: true);
       }
-      for (final stem in ['cache-$profileId', 'cache-$profileId-managed']) {
+      for (final stem in [
+        'cache-$profileId',
+        'cache-$profileId-managed',
+        'cache-$profileId-expanded',
+      ]) {
         for (final extension in const ['json', 'key']) {
           final cacheFile = File(join(relayPath, '$stem.$extension'));
           if (await cacheFile.exists()) {
@@ -3081,6 +3156,9 @@ class AppController {
     }
     if (configJson['appSetting'] case final Map<String, dynamic> appSetting) {
       appSetting.remove('backupPassword');
+    }
+    if (configJson['themeProps'] case final Map<String, dynamic> themeProps) {
+      themeProps.remove('wallpaper');
     }
     configJson[_backupDesktopKey] = system.isDesktop;
     final managedProps = globalState.config.managedProps;
@@ -4039,10 +4117,14 @@ class AppController {
     if (config.dav case final dav?) {
       _ref.read(appDAVSettingProvider.notifier).value = dav;
     }
-    _ref.read(themeSettingProvider.notifier).value = config.themeProps;
+    _ref.read(themeSettingProvider.notifier).value = config.themeProps.copyWith(
+      wallpaper: _ref.read(themeSettingProvider).wallpaper,
+    );
     _ref.read(proxiesStyleSettingProvider.notifier).value = config.proxiesStyle;
     _ref.read(trafficStatsSettingProvider.notifier).value =
         config.trafficStatsProps;
+    _ref.read(overrideDnsProvider.notifier).value = config.overrideDns;
+    _ref.read(nodeDnsProvider.notifier).value = config.nodeDns;
     _ref.read(overrideNtpProvider.notifier).value = config.overrideNtp;
     _ref.read(overrideSnifferProvider.notifier).value = config.overrideSniffer;
     _ref.read(overrideTunnelProvider.notifier).value = config.overrideTunnel;
@@ -4052,6 +4134,8 @@ class AppController {
         config.nodeExcludeFilter;
     _ref.read(healthCheckTimeoutProvider.notifier).value =
         config.healthCheckTimeout;
+    _ref.read(testIntervalProvider.notifier).value = config.testInterval;
+    _ref.read(testToleranceProvider.notifier).value = config.testTolerance;
   }
 
   Future<T?> safeRun<T>(
