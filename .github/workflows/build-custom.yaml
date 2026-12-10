@@ -251,6 +251,17 @@ jobs:
             if ($text.Contains($k)) { Write-Host "MARKER OK  : $k" } else { Write-Host "MARKER MISS: $k" }
           }
 
+      # Guards the regression where nested-module tests passed but the main build
+      # module still resolved upstream sing-mux: test in the shipped module/tags.
+      - name: Core sing-mux remote-destination regression (Windows)
+        if: matrix.platform == 'windows'
+        shell: bash
+        working-directory: core
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          go test -tags='no_easytier,no_tailscale,no_zerotier,no_fake_tcp,with_low_memory' -run '^TestShippedSingMuxExposesPhysicalRemoteDestination$' -count=1 .
+
       - name: Build HelperService (Windows)
         if: matrix.platform == 'windows'
         shell: pwsh
