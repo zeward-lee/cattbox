@@ -3,7 +3,7 @@ package outbound
 import (
 	"context"
 	"net"
-	"sync"
+	"net/netip"
 
 	"github.com/metacubex/mihomo/component/proxydialer"
 	C "github.com/metacubex/mihomo/constant"
@@ -11,37 +11,18 @@ import (
 	M "github.com/metacubex/sing/common/metadata"
 )
 
-// A sing-mux stream reports its logical target as RemoteAddr. The address of
-// the physical proxy connection has to be captured before that wrapper exists.
-type singMuxDestinationTracker struct {
-	mu          sync.RWMutex
+type singMuxPhysicalConn struct {
+	net.Conn
 	destination string
 }
 
-func (t *singMuxDestinationTracker) Store(destination string) {
-	if destination == "" {
-		return
-	}
-	t.mu.Lock()
-	t.destination = destination
-	t.mu.Unlock()
+func (c *singMuxPhysicalConn) RemoteDestination() string {
+	return c.destination
 }
-
-func (t *singMuxDestinationTracker) Load() string {
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-	return t.destination
-}
-
-type singMuxDestinationRequest struct {
-	destination string
-}
-
-type singMuxDestinationContextKey struct{}
 
 type singMuxDestinationDialer struct {
 	proxydialer.SingDialer
-	tracker *singMuxDestinationTracker
+	ProxyAdapter
 }
 
 func (d *singMuxDestinationDialer) DialContext(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
@@ -49,12 +30,11 @@ func (d *singMuxDestinationDialer) DialContext(ctx context.Context, network stri
 	if err != nil {
 		return nil, err
 	}
-	remoteDestination := singMuxPhysicalIP(conn)
-	if request, ok := ctx.Value(singMuxDestinationContextKey{}).(*singMuxDestinationRequest); ok {
-		request.destination = remoteDestination
+	// A nested smux has already preserved the physical session address.
+	if d.ProxyAdapter != nil && d.ProxyAdapter.ProxyInfo().SMUX {
+		return conn, nil
 	}
-	d.tracker.Store(remoteDestination)
-	return conn, nil
+	return &singMuxPhysicalConn{Conn: conn, destination: singMuxPhysicalIP(conn)}, nil
 }
 
 func singMuxPhysicalIP(conn net.Conn) string {
@@ -68,13 +48,19 @@ func singMuxPhysicalIP(conn net.Conn) string {
 	return ""
 }
 
+// sing-mux reports the logical target as RemoteAddr. RemoteDestination is the
+// physical address of the session selected for this particular stream.
+func singMuxRemoteDestination(conn any) string {
+	if provider, ok := conn.(interface{ RemoteDestination() string }); ok {
+		return provider.RemoteDestination()
+	}
+	return ""
+}
+
 func (s *SingMux) remoteDestinationHost(observed string) string {
 	if observed != "" {
-		return observed
-	}
-	if s.remoteDestination != nil {
-		if destination := s.remoteDestination.Load(); destination != "" {
-			return destination
+		if _, err := netip.ParseAddr(observed); err == nil {
+			return observed
 		}
 	}
 	metadata := &C.Metadata{}
@@ -93,10 +79,10 @@ func (c *singMuxDestinationConn) RemoteDestination() string {
 	return c.destination
 }
 
-func newSingMuxDestinationConn(c net.Conn, s *SingMux, observed string) C.Conn {
+func newSingMuxDestinationConn(c net.Conn, s *SingMux) C.Conn {
 	return &singMuxDestinationConn{
 		conn:        NewConn(c, s).(*conn),
-		destination: s.remoteDestinationHost(observed),
+		destination: s.remoteDestinationHost(singMuxRemoteDestination(c)),
 	}
 }
 

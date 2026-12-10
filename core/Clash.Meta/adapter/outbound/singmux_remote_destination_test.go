@@ -41,23 +41,50 @@ func (d *remoteDestinationTestSingDialer) DialContext(context.Context, string, M
 
 func TestSingMuxDestinationDialerCapturesPhysicalIP(t *testing.T) {
 	physicalAddr := &net.TCPAddr{IP: net.ParseIP("198.51.100.8"), Port: 8443}
-	tracker := &singMuxDestinationTracker{}
 	dialer := &singMuxDestinationDialer{
 		SingDialer: &remoteDestinationTestSingDialer{conn: newRemoteDestinationTestConn(t, physicalAddr)},
-		tracker:    tracker,
 	}
-	request := &singMuxDestinationRequest{}
-	ctx := context.WithValue(context.Background(), singMuxDestinationContextKey{}, request)
 
-	if _, err := dialer.DialContext(ctx, "tcp", M.Socksaddr{}); err != nil {
+	conn, err := dialer.DialContext(context.Background(), "tcp", M.Socksaddr{})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := request.destination, "198.51.100.8"; got != want {
-		t.Fatalf("request destination = %q, want %q", got, want)
+	if got, want := singMuxRemoteDestination(conn), "198.51.100.8"; got != want {
+		t.Fatalf("physical destination = %q, want %q", got, want)
 	}
-	if got, want := tracker.Load(), "198.51.100.8"; got != want {
-		t.Fatalf("tracked destination = %q, want %q", got, want)
+}
+
+func TestSingMuxDestinationDialerPreservesNestedPhysicalAddress(t *testing.T) {
+	inner := &SingMux{ProxyAdapter: NewBase(BaseOption{
+		Name: "inner-mux",
+		Addr: "198.51.100.9:8443",
+		Type: C.Fastup,
+	})}
+	physicalAddr := &net.TCPAddr{IP: net.ParseIP("198.51.100.8"), Port: 8443}
+	dialer := &singMuxDestinationDialer{
+		SingDialer:   &remoteDestinationTestSingDialer{conn: newRemoteDestinationTestConn(t, physicalAddr)},
+		ProxyAdapter: inner,
 	}
+
+	conn, err := dialer.DialContext(context.Background(), "tcp", M.Socksaddr{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := singMuxRemoteDestination(conn); got != "" {
+		t.Fatalf("nested physical destination was overwritten: %q", got)
+	}
+	if got, want := conn.RemoteAddr().String(), physicalAddr.String(); got != want {
+		t.Fatalf("underlying RemoteAddr() = %q, want %q", got, want)
+	}
+}
+
+type remoteDestinationTestStreamConn struct {
+	net.Conn
+	destination string
+}
+
+func (c *remoteDestinationTestStreamConn) RemoteDestination() string {
+	return c.destination
 }
 
 func TestSingMuxDestinationConnUsesPhysicalIP(t *testing.T) {
@@ -70,20 +97,23 @@ func TestSingMuxDestinationConnUsesPhysicalIP(t *testing.T) {
 		{name: "domain IPv4", adapterAddr: "node.example.com:8443", physicalIP: "198.51.100.8", want: "198.51.100.8"},
 		{name: "domain IPv6", adapterAddr: "node.example.com:8443", physicalIP: "2001:db8::1", want: "2001:db8::1"},
 		{name: "literal fallback", adapterAddr: "198.51.100.9:8443", want: "198.51.100.9"},
+		{name: "hostname is not a destination", adapterAddr: "node.example.com:8443", physicalIP: "backup.example.com", want: ""},
 		{name: "domain is not a fallback", adapterAddr: "node.example.com:8443", want: ""},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			tracker := &singMuxDestinationTracker{}
-			tracker.Store(test.physicalIP)
 			mux := &SingMux{ProxyAdapter: NewBase(BaseOption{
 				Name: "fastup",
 				Addr: test.adapterAddr,
 				Type: C.Fastup,
-			}), remoteDestination: tracker}
+			})}
 			targetAddr := &net.TCPAddr{IP: net.ParseIP("203.0.113.10"), Port: 443}
-			conn := newSingMuxDestinationConn(newRemoteDestinationTestConn(t, targetAddr), mux, "")
+			var stream net.Conn = newRemoteDestinationTestConn(t, targetAddr)
+			if test.physicalIP != "" {
+				stream = &remoteDestinationTestStreamConn{Conn: stream, destination: test.physicalIP}
+			}
+			conn := newSingMuxDestinationConn(stream, mux)
 
 			if got := conn.RemoteDestination(); got != test.want {
 				t.Fatalf("RemoteDestination() = %q, want %q", got, test.want)
