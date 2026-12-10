@@ -16,8 +16,9 @@ import (
 
 type SingMux struct {
 	ProxyAdapter
-	client  *mux.Client
-	onlyTcp bool
+	client            *mux.Client
+	remoteDestination *singMuxDestinationTracker
+	onlyTcp           bool
 }
 
 type SingMuxOption struct {
@@ -39,11 +40,13 @@ type BrutalOption struct {
 }
 
 func (s *SingMux) DialContext(ctx context.Context, metadata *C.Metadata) (_ C.Conn, err error) {
+	request := &singMuxDestinationRequest{}
+	ctx = context.WithValue(ctx, singMuxDestinationContextKey{}, request)
 	c, err := s.client.DialContext(ctx, "tcp", M.ParseSocksaddrHostPort(metadata.String(), metadata.DstPort))
 	if err != nil {
 		return nil, err
 	}
-	return newSingMuxDestinationConn(c, s), err
+	return newSingMuxDestinationConn(c, s, request.destination), nil
 }
 
 func (s *SingMux) ListenPacketContext(ctx context.Context, metadata *C.Metadata) (_ C.PacketConn, err error) {
@@ -53,6 +56,8 @@ func (s *SingMux) ListenPacketContext(ctx context.Context, metadata *C.Metadata)
 	if err = s.ProxyAdapter.ResolveUDP(ctx, metadata); err != nil {
 		return nil, err
 	}
+	request := &singMuxDestinationRequest{}
+	ctx = context.WithValue(ctx, singMuxDestinationContextKey{}, request)
 	pc, err := s.client.ListenPacket(ctx, M.SocksaddrFromNet(metadata.UDPAddr()))
 	if err != nil {
 		return nil, err
@@ -60,7 +65,7 @@ func (s *SingMux) ListenPacketContext(ctx context.Context, metadata *C.Metadata)
 	if pc == nil {
 		return nil, E.New("packetConn is nil")
 	}
-	return NewPacketConn(N.NewThreadSafePacketConn(pc), s), nil
+	return newSingMuxDestinationPacketConn(N.NewThreadSafePacketConn(pc), s, request.destination), nil
 }
 
 func (s *SingMux) SupportUDP() bool {
@@ -95,7 +100,11 @@ func NewSingMux(option SingMuxOption, proxy ProxyAdapter) (ProxyAdapter, error) 
 	// TODO
 	// "TCP Brutal is only supported on Linux-based systems"
 
-	singDialer := proxydialer.NewSingDialer(proxydialer.New(proxy, option.Statistic))
+	remoteDestination := &singMuxDestinationTracker{}
+	singDialer := &singMuxDestinationDialer{
+		SingDialer: proxydialer.NewSingDialer(proxydialer.New(proxy, option.Statistic)),
+		tracker:    remoteDestination,
+	}
 	client, err := mux.NewClient(mux.Options{
 		Dialer:         singDialer,
 		Logger:         log.SingLogger,
@@ -115,9 +124,10 @@ func NewSingMux(option SingMuxOption, proxy ProxyAdapter) (ProxyAdapter, error) 
 		return nil, err
 	}
 	outbound := &SingMux{
-		ProxyAdapter: proxy,
-		client:       client,
-		onlyTcp:      option.OnlyTcp,
+		ProxyAdapter:      proxy,
+		client:            client,
+		remoteDestination: remoteDestination,
+		onlyTcp:           option.OnlyTcp,
 	}
 	return outbound, nil
 }
