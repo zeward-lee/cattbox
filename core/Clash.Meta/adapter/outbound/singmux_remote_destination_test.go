@@ -3,11 +3,13 @@ package outbound
 import (
 	"context"
 	"net"
+	"syscall"
 	"testing"
 
 	"github.com/metacubex/mihomo/component/proxydialer"
 	C "github.com/metacubex/mihomo/constant"
 
+	"github.com/metacubex/sing/common"
 	M "github.com/metacubex/sing/common/metadata"
 )
 
@@ -37,6 +39,26 @@ type remoteDestinationTestSingDialer struct {
 
 func (d *remoteDestinationTestSingDialer) DialContext(context.Context, string, M.Socksaddr) (net.Conn, error) {
 	return d.conn, nil
+}
+
+func TestSingMuxPhysicalConnPreservesSyscallConn(t *testing.T) {
+	physical := &remoteDestinationTestSyscallConn{
+		Conn: newRemoteDestinationTestConn(t, &net.TCPAddr{IP: net.ParseIP("198.51.100.8"), Port: 8443}),
+	}
+	wrapped := &singMuxPhysicalConn{Conn: physical, destination: "198.51.100.8"}
+
+	conn, loaded := common.Cast[syscall.Conn](wrapped)
+	if !loaded || conn != physical {
+		t.Fatal("physical connection wrapper hides the underlying syscall.Conn")
+	}
+}
+
+type remoteDestinationTestSyscallConn struct {
+	net.Conn
+}
+
+func (c *remoteDestinationTestSyscallConn) SyscallConn() (syscall.RawConn, error) {
+	return nil, nil
 }
 
 func TestSingMuxDestinationDialerCapturesPhysicalIP(t *testing.T) {

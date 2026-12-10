@@ -20,6 +20,10 @@ func (c *singMuxPhysicalConn) RemoteDestination() string {
 	return c.destination
 }
 
+func (c *singMuxPhysicalConn) Upstream() any {
+	return c.Conn
+}
+
 type singMuxDestinationDialer struct {
 	proxydialer.SingDialer
 	ProxyAdapter
