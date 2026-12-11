@@ -50,10 +50,7 @@ func newFastupProxy(_ string, mapping map[string]any, basicOption *outbound.Basi
 	if fastupMuxOptedOut(mapping) {
 		return fastupAdapter, nil
 	}
-	proxy, err := outbound.NewSingMux(outbound.SingMuxOption{
-		Enabled:  true,
-		Protocol: "h2mux",
-	}, fastupAdapter)
+	proxy, err := outbound.NewSingMux(fastupMuxOption(), fastupAdapter)
 	if err != nil {
 		return nil, err
 	}
@@ -74,14 +71,27 @@ func applyFastupTrojanHook(trojanAdapter *outbound.Trojan, password string, mapp
 	if fastupMuxOptedOut(mapping) {
 		return trojanAdapter, false, nil
 	}
-	proxy, err := outbound.NewSingMux(outbound.SingMuxOption{
-		Enabled:  true,
-		Protocol: "h2mux",
-	}, trojanAdapter)
+	proxy, err := outbound.NewSingMux(fastupMuxOption(), trojanAdapter)
 	if err != nil {
 		return nil, false, err
 	}
 	return proxy, true, nil
+}
+
+// fastupMaxStreams caps how many streams share one h2mux session with the
+// node. sing-mux only reuses a session while it carries no stream unless this
+// is set, so on a busy node every new connection paid its own dial to the
+// node, one after another under the client lock. 8 is the sing-box / Xray
+// multiplex default.
+const fastupMaxStreams = 8
+
+// fastupMuxOption is the h2mux session every Fastup node rides on.
+func fastupMuxOption() outbound.SingMuxOption {
+	return outbound.SingMuxOption{
+		Enabled:    true,
+		Protocol:   "h2mux",
+		MaxStreams: fastupMaxStreams,
+	}
 }
 
 func newX365Proxy(_ string, mapping map[string]any, basicOption *outbound.BasicOption) (outbound.ProxyAdapter, error) {
