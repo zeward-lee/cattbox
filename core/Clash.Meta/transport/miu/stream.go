@@ -492,8 +492,10 @@ func (s *stream) abort() {
 
 // ---- the rest of net.Conn ----
 
+// The lane can be replaced by a replay at any time, so the entry address is
+// read from the lane in use rather than cached when the stream was opened.
 func (s *stream) LocalAddr() net.Addr  { return s.lane.Load().conn.LocalAddr() }
-func (s *stream) RemoteAddr() net.Addr { return s.remote }
+func (s *stream) RemoteAddr() net.Addr { return s.lane.Load().conn.RemoteAddr() }
 
 func (s *stream) SetDeadline(t time.Time) error {
 	return s.setDeadline(&t, &t)
