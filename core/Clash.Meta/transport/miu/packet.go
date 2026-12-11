@@ -73,7 +73,7 @@ func (p *packetConn) stream(host string, port uint16) (*stream, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), defaultDialTimeout)
 	defer cancel()
-	s, err = p.c.open(ctx, appendFrame(appendFrame(nil, frOpen, open), frData, req), HostPort(joinHostPort(uotMagicDomain, 0)), true)
+	s, err = p.c.open(ctx, appendFrame(appendFrame(nil, frOpen, open), frData, req), true)
 	if err != nil {
 		return nil, err
 	}

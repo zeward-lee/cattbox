@@ -20,8 +20,7 @@ var (
 // ended, then hands it back to the pool. Closing it earlier aborts the stream: RESET goes out, the
 // downlink is read up to the server's END and dropped, and the lane is pooled all the same.
 type stream struct {
-	c      *Client
-	remote net.Addr
+	c *Client
 	// open is what starts the stream: the OPEN frame, for UDP followed by the DATA frame with the UoT
 	// request. It leaves together with the first payload, or alone after firstPayloadWait.
 	open  []byte
@@ -63,12 +62,12 @@ type stream struct {
 	closed   atomic.Bool
 }
 
-func (c *Client) open(ctx context.Context, open []byte, remote net.Addr, udp bool) (*stream, error) {
+func (c *Client) open(ctx context.Context, open []byte, udp bool) (*stream, error) {
 	l, pooled, used, err := c.get(ctx)
 	if err != nil {
 		return nil, err
 	}
-	s := &stream{c: c, remote: remote, open: open, pkt: 1, replayable: pooled, laneUsed: used}
+	s := &stream{c: c, open: open, pkt: 1, replayable: pooled, laneUsed: used}
 	s.lane.Store(l)
 	// UDP streams never use raw segments; neither does a lane that cannot carry them.
 	s.upScan = recScan{st: &s.state, dead: udp || !l.canRaw}
@@ -492,8 +491,12 @@ func (s *stream) abort() {
 
 // ---- the rest of net.Conn ----
 
-func (s *stream) LocalAddr() net.Addr  { return s.lane.Load().conn.LocalAddr() }
-func (s *stream) RemoteAddr() net.Addr { return s.remote }
+func (s *stream) LocalAddr() net.Addr { return s.lane.Load().conn.LocalAddr() }
+
+// RemoteAddr is the peer of the lane, as it is for every other protocol, and follows the stream to a
+// new lane on a replay: mihomo reports it as where the connection goes, and a stream's own target is
+// not that place.
+func (s *stream) RemoteAddr() net.Addr { return s.lane.Load().conn.RemoteAddr() }
 
 func (s *stream) SetDeadline(t time.Time) error {
 	return s.setDeadline(&t, &t)

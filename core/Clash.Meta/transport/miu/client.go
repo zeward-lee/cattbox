@@ -292,5 +292,5 @@ func (c *Client) DialContext(ctx context.Context, network, address string) (net.
 	if err != nil {
 		return nil, err
 	}
-	return c.open(ctx, appendFrame(nil, frOpen, open), HostPort(address), false)
+	return c.open(ctx, appendFrame(nil, frOpen, open), false)
 }
