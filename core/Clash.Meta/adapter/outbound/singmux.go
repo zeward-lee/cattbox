@@ -43,7 +43,7 @@ func (s *SingMux) DialContext(ctx context.Context, metadata *C.Metadata) (_ C.Co
 	if err != nil {
 		return nil, err
 	}
-	return NewConn(c, s), err
+	return newSingMuxDestinationConn(c, s), nil
 }
 
 func (s *SingMux) ListenPacketContext(ctx context.Context, metadata *C.Metadata) (_ C.PacketConn, err error) {
@@ -60,7 +60,7 @@ func (s *SingMux) ListenPacketContext(ctx context.Context, metadata *C.Metadata)
 	if pc == nil {
 		return nil, E.New("packetConn is nil")
 	}
-	return NewPacketConn(N.NewThreadSafePacketConn(pc), s), nil
+	return newSingMuxDestinationPacketConn(N.NewThreadSafePacketConn(pc), s, singMuxRemoteDestination(pc)), nil
 }
 
 func (s *SingMux) SupportUDP() bool {
@@ -95,7 +95,10 @@ func NewSingMux(option SingMuxOption, proxy ProxyAdapter) (ProxyAdapter, error) 
 	// TODO
 	// "TCP Brutal is only supported on Linux-based systems"
 
-	singDialer := proxydialer.NewSingDialer(proxydialer.New(proxy, option.Statistic))
+	singDialer := &singMuxDestinationDialer{
+		SingDialer:   proxydialer.NewSingDialer(proxydialer.New(proxy, option.Statistic)),
+		ProxyAdapter: proxy,
+	}
 	client, err := mux.NewClient(mux.Options{
 		Dialer:         singDialer,
 		Logger:         log.SingLogger,
