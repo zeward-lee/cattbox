@@ -412,6 +412,11 @@ func handleImportProfile(params *ImportProfileParams) string {
 		}
 	}
 	data = patchYamlTabs(patchJsonSlashEscapes(data))
+	if !bytes.Contains(data, []byte("proxies:")) &&
+		!bytes.Contains(data, []byte("proxy-providers:")) &&
+		!bytes.Contains(data, []byte("providers:")) {
+		return "profile does not contain any valid proxy configuration"
+	}
 	if existing, err := os.ReadFile(params.Output); err == nil && bytes.Equal(existing, data) {
 		return ""
 	}

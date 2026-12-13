@@ -1,4 +1,5 @@
 // ignore_for_file: invalid_annotation_target
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -302,11 +303,39 @@ extension ProfileExtension on Profile {
     } catch (_) {}
   }
 
+  /// Returns null if [rawBytes] passes the minimum structure gate,
+  /// or an error message string if the content is clearly not a valid
+  /// Clash profile (e.g. an HTML login page, empty body, etc.).
+  static String? validateProfileStructure(
+    List<int> rawBytes,
+    List<String>? encodings,
+  ) {
+    if (rawBytes.isEmpty) {
+      return 'Downloaded profile is empty';
+    }
+    if (encodings == null || encodings.isEmpty) {
+      final content = utf8.decode(rawBytes, allowMalformed: true);
+      final hasProfileContent = content.contains('proxies:') ||
+          content.contains('proxy-providers:') ||
+          content.contains('providers:');
+      if (!hasProfileContent) {
+        return 'Downloaded content is not a valid profile configuration';
+      }
+    }
+    return null;
+  }
+
   Future<void> _import(
     String source, {
     required bool validate,
     List<String>? encodings,
   }) async {
+    final rawBytes = await File(source).readAsBytes();
+    final gateError = ProfileExtension.validateProfileStructure(
+      rawBytes,
+      encodings,
+    );
+    if (gateError != null) throw gateError;
     final setup = validate ? await globalState.buildValidateParams(this) : null;
     final message = await clashCore.importProfile(
       source: source,
