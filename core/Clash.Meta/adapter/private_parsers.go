@@ -50,10 +50,7 @@ func newFastupProxy(_ string, mapping map[string]any, basicOption *outbound.Basi
 	if fastupMuxOptedOut(mapping) {
 		return fastupAdapter, nil
 	}
-	proxy, err := outbound.NewSingMux(outbound.SingMuxOption{
-		Enabled:  true,
-		Protocol: "h2mux",
-	}, fastupAdapter)
+	proxy, err := outbound.NewSingMux(fastupMuxOption(), fastupAdapter)
 	if err != nil {
 		return nil, err
 	}
@@ -74,10 +71,7 @@ func applyFastupTrojanHook(trojanAdapter *outbound.Trojan, password string, mapp
 	if fastupMuxOptedOut(mapping) {
 		return trojanAdapter, false, nil
 	}
-	proxy, err := outbound.NewSingMux(outbound.SingMuxOption{
-		Enabled:  true,
-		Protocol: "h2mux",
-	}, trojanAdapter)
+	proxy, err := outbound.NewSingMux(fastupMuxOption(), trojanAdapter)
 	if err != nil {
 		return nil, false, err
 	}

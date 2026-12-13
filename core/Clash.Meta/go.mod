@@ -152,3 +152,6 @@ replace google.golang.org/protobuf => github.com/metacubex/protobuf-go v0.0.0-20
 
 // Local fork: ViewTurbo (#VT) and blackstone (#BLACKSTONE) variants.
 replace github.com/metacubex/sing-shadowsocks2 => ../sing-shadowsocks2
+
+// Preserve the selected physical session address through sing-mux wrappers.
+replace github.com/metacubex/sing-mux => github.com/zeward-lee/sing-mux v0.3.13-0.20261210145208-7c500a90f34b

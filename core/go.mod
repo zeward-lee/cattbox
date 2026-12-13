@@ -12,6 +12,10 @@ replace github.com/metacubex/mihomo => ./Clash.Meta
 // compiled into the shipped library.
 replace github.com/metacubex/sing-shadowsocks2 => ./sing-shadowsocks2
 
+// The main module must select this fork as well: replaces in Clash.Meta/go.mod
+// are ignored by the shipped core build.
+replace github.com/metacubex/sing-mux => github.com/zeward-lee/sing-mux v0.3.13-0.20261210145208-7c500a90f34b
+
 require (
 	github.com/appshubcc/go-iperf3 v0.1.0
 	github.com/metacubex/mihomo v0.0.0-00010101000000-000000000000
@@ -90,10 +94,10 @@ require (
 	github.com/metacubex/restls-client-go v0.1.9 // indirect
 	github.com/metacubex/sevenzip v1.6.4
 	github.com/metacubex/sing v0.5.9
-	github.com/metacubex/sing-mux v0.3.12 // indirect
+	github.com/metacubex/sing-mux v0.3.12
 	github.com/metacubex/sing-quic v0.0.0-20260904234848-1c242664697a // indirect
 	github.com/metacubex/sing-shadowsocks v0.2.14 // indirect
-	github.com/metacubex/sing-shadowsocks2 v0.2.8 // indirect
+	github.com/metacubex/sing-shadowsocks2 v0.2.8
 	github.com/metacubex/sing-tun v0.4.29
 	github.com/metacubex/sing-vmess v0.2.5 // indirect
 	github.com/metacubex/sing-wireguard v0.0.0-20261002050126-e5fa1a607406 // indirect
