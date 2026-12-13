@@ -42,8 +42,7 @@ type ClientConfig struct {
 	// (43 chars, no padding) or standard base64.
 	ServerPublicKey string
 	// UUID is the credential sent verbatim as the hello "meta" field: either
-	// the legacy 32 hex characters, or the new "tk1.<id>.<ts>.<32hex>" token
-	// (54 ASCII bytes, passed through whole).
+	// the legacy 32 hex characters, or a versioned "tk<N>.<segment>..." token.
 	UUID string
 	// HandshakeTimeout defaults to 10s when zero.
 	HandshakeTimeout time.Duration
@@ -106,49 +105,76 @@ func DecodeServerPublicKey(s string) ([32]byte, error) {
 }
 
 // DecodeUUID returns the ASCII bytes the vendor client writes into hello's
-// meta field (§10.4). Two spellings are accepted, both sent verbatim (the
-// vendor sends the *text* form, not raw bytes):
-//
-//   - legacy: a bare 32-character hex string (a dashed UUID or a 16-byte
-//     value is rejected rather than silently mangled);
-//   - credential token: "tk1.<account-id>.<unix-ts>.<32hex>", passed through
-//     whole. The id/ts segments are decimal and the tail is 32 hex; the token
-//     length is variable but the whole string is what goes on the wire.
+// meta field (§10.4). The legacy bare 32-character hex string and versioned
+// credential tokens are both sent verbatim (the vendor sends text, not raw
+// bytes). Known tk1/tk2 layouts retain their field-order validation. An
+// unknown tk<N> layout is accepted structurally when it has 2–5 segments and
+// every segment is decimal or 32 hex characters, so adding/reordering fields
+// does not require another parser change.
 func DecodeUUID(s string) ([]byte, error) {
 	id := strings.TrimSpace(s)
 	if id == "" {
 		return nil, errors.New("sntp-eclipse: uuid is empty")
 	}
-	if rest, ok := strings.CutPrefix(id, "tk1."); ok {
+
+	prefix, rest, isToken := strings.Cut(id, ".")
+	if isToken && strings.HasPrefix(prefix, "tk") && isDecimal(strings.TrimPrefix(prefix, "tk")) {
 		parts := strings.Split(rest, ".")
-		if len(parts) != 3 {
-			return nil, fmt.Errorf("sntp-eclipse: tk1 token must be tk1.<id>.<ts>.<32hex>, got %q", id)
-		}
-		for _, p := range parts[:2] {
-			if !isDecimal(p) {
-				return nil, fmt.Errorf("sntp-eclipse: tk1 token id/timestamp segment must be decimal, got %q", p)
+		version := strings.TrimPrefix(prefix, "tk")
+		switch version {
+		case "1":
+			if len(parts) != 3 {
+				return nil, fmt.Errorf("sntp-eclipse: tk1 token must be tk1.<id>.<ts>.<32hex>, got %q", id)
+			}
+			if !isDecimal(parts[0]) || !isDecimal(parts[1]) {
+				return nil, fmt.Errorf("sntp-eclipse: tk1 token id/timestamp segments must be decimal, got %q", id)
+			}
+			if !isHex32(parts[2]) {
+				return nil, fmt.Errorf("sntp-eclipse: tk1 token tail must be 32 hex characters, got %q", parts[2])
+			}
+		case "2":
+			if len(parts) != 4 {
+				return nil, fmt.Errorf("sntp-eclipse: tk2 token must be tk2.<id>.<32hex>.<ts>.<32hex>, got %q", id)
+			}
+			if !isDecimal(parts[0]) || !isDecimal(parts[2]) {
+				return nil, fmt.Errorf("sntp-eclipse: tk2 token id/timestamp segments must be decimal, got %q", id)
+			}
+			if !isHex32(parts[1]) || !isHex32(parts[3]) {
+				return nil, fmt.Errorf("sntp-eclipse: tk2 token credential segments must be 32 hex characters, got %q", id)
+			}
+		default:
+			if len(parts) < 2 || len(parts) > 5 {
+				return nil, fmt.Errorf("sntp-eclipse: %s token must have 2-5 segments, got %d", prefix, len(parts))
+			}
+			for i, part := range parts {
+				if !isDecimal(part) && !isHex32(part) {
+					return nil, fmt.Errorf("sntp-eclipse: %s token segment %d must be decimal or 32 hex characters, got %q", prefix, i+1, part)
+				}
 			}
 		}
-		tail := parts[2]
-		if len(tail) != 32 {
-			return nil, fmt.Errorf("sntp-eclipse: tk1 token tail must be 32 hex characters, got %d", len(tail))
+		// hello stores meta_len in one byte; reject overflow instead of letting
+		// the length wrap while the full token is appended to the plaintext.
+		if len(id) > 255 {
+			return nil, fmt.Errorf("sntp-eclipse: credential token is %d bytes; hello meta supports at most 255", len(id))
 		}
-		if _, err := hex.DecodeString(tail); err != nil {
-			return nil, fmt.Errorf("sntp-eclipse: tk1 token tail is not hex: %w", err)
-		}
-		out := make([]byte, len(id))
-		copy(out, id)
-		return out, nil
+		return []byte(id), nil
 	}
+
 	if len(id) != 32 {
-		return nil, fmt.Errorf("sntp-eclipse: uuid must be 32 hex characters or tk1.<id>.<ts>.<32hex>, got %d", len(id))
+		return nil, fmt.Errorf("sntp-eclipse: uuid must be 32 hex characters or a tk<N> token with 2-5 decimal/32hex segments, got %d bytes", len(id))
 	}
-	if _, err := hex.DecodeString(id); err != nil {
-		return nil, fmt.Errorf("sntp-eclipse: uuid is not hex: %w", err)
+	if !isHex32(id) {
+		return nil, fmt.Errorf("sntp-eclipse: uuid is not 32 hex characters, got %q", id)
 	}
-	out := make([]byte, len(id))
-	copy(out, id)
-	return out, nil
+	return []byte(id), nil
+}
+
+func isHex32(s string) bool {
+	if len(s) != 32 {
+		return false
+	}
+	_, err := hex.DecodeString(s)
+	return err == nil
 }
 
 // isDecimal reports whether s is non-empty and contains only ASCII digits.
