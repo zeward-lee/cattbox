@@ -135,6 +135,14 @@ List<_ToolItem> _buildTools() {
       open: (context) => push(context, const DnsQueryPage()),
     ),
     _ToolItem(
+      id: 'dnsCarrier',
+      icon: Icons.public_rounded,
+      color: const Color(0xFF0077CC),
+      title: '三网解析',
+      description: '按各省运营商身份查询域名解析',
+      open: (context) => push(context, const DnsCarrierQueryPage()),
+    ),
+    _ToolItem(
       id: 'natTest',
       icon: Icons.hub_rounded,
       color: const Color(0xFFD9466F),
