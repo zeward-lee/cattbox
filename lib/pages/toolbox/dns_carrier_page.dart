@@ -153,7 +153,7 @@ class _DnsCarrierQueryPageState extends State<DnsCarrierQueryPage> {
   }
 
   String? _resolveDoh() {
-    final dns = globalState.config.patchClashConfig;
+    final dns = globalState.config.patchClashConfig.dns;
     for (final raw in dns.nameserverPolicy.values) {
       for (final part in raw.split(',').map((s) => s.trim())) {
         if (part.startsWith('https://') && part.contains('dns-query')) {
