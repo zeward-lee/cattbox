@@ -155,7 +155,7 @@ func (c *PacketUpWriter) Close() error {
 	return nil
 }
 
-func NewTransport(dialRaw DialRawFunc, wrapTLS WrapTLSFunc, dialQUIC DialQUICFunc, alpn []string, keepAlivePeriod time.Duration, h2MaxReceiveBufferPerStream int) http.RoundTripper {
+func NewTransport(dialRaw DialRawFunc, wrapTLS WrapTLSFunc, dialQUIC DialQUICFunc, alpn []string, keepAlivePeriod time.Duration, h2MaxReceiveBufferPerStream int, efanDial bool) http.RoundTripper {
 	if len(alpn) == 1 && alpn[0] == "h3" { // `alpn: [h3]` means using h3 mode
 		if keepAlivePeriod == 0 {
 			keepAlivePeriod = QuicgoH3KeepAlivePeriod
@@ -207,6 +207,18 @@ func NewTransport(dialRaw DialRawFunc, wrapTLS WrapTLSFunc, dialQUIC DialQUICFun
 	// see: https://github.com/golang/go/issues/79293#issuecomment-4426393534
 	protocols := new(http.Protocols)
 	protocols.SetUnencryptedHTTP2(true)
+	h2cfg := &http.HTTP2Config{
+		MaxReceiveBufferPerStream: h2MaxReceiveBufferPerStream,
+		SendPingTimeout:           keepAlivePeriod,
+	}
+	if efanDial {
+		// h2 connection fingerprint matching efan direct-dial client (Rust h2 0.4.19).
+		// Mode B: INITIAL_WINDOW_SIZE=4MiB, MAX_FRAME_SIZE=256KiB, WINDOW_UPDATE=16711681
+		h2cfg.MaxReceiveBufferPerStream = 4 << 20      // 4 MiB (SETTINGS_INITIAL_WINDOW_SIZE)
+		h2cfg.MaxReadFrameSize = 256 << 10             // 256 KiB (SETTINGS_MAX_FRAME_SIZE)
+		h2cfg.MaxReceiveBufferPerConnection = 16711681 // connection WINDOW_UPDATE
+		h2cfg.EfanDialH2Fingerprint = true             // skip ENABLE_PUSH, reorder pseudo-headers, suppress gzip
+	}
 	return &http.Transport{
 		DialTLSContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 			raw, err := dialRaw(ctx)
@@ -222,10 +234,7 @@ func NewTransport(dialRaw DialRawFunc, wrapTLS WrapTLSFunc, dialQUIC DialQUICFun
 		},
 		IdleConnTimeout: ConnIdleTimeout,
 		Protocols:       protocols,
-		HTTP2: &http.HTTP2Config{
-			MaxReceiveBufferPerStream: h2MaxReceiveBufferPerStream,
-			SendPingTimeout:           keepAlivePeriod,
-		},
+		HTTP2:           h2cfg,
 	}
 }
 

@@ -15,7 +15,7 @@ import (
 //
 //	BE16 outer_len (574) || BE16 hello_len (74) || hello || random padding
 //	hello = ver(3) cmd(1) BE64 unix_seconds || nonce16 || u8 meta_len
-//	        || meta(ASCII uuid / tk1 token, variable length) || BE16 host_len
+//	        || meta(ASCII uuid / tk<N> token, variable length) || BE16 host_len
 //	        || host || BE16 port
 type helloRecord struct {
 	OuterLen   uint16
@@ -35,6 +35,9 @@ type helloRecord struct {
 // server reply's AAD is bound to (§12.1).
 func buildHello(prefix []byte, keys [4][keySize]byte, target Target, uuidASCII []byte, now time.Time) ([]byte, [32]byte, error) {
 	var transcript [32]byte
+	if len(uuidASCII) > 255 {
+		return nil, transcript, fmt.Errorf("sntp-eclipse: hello meta is %d bytes; maximum is 255", len(uuidASCII))
+	}
 
 	hdrAEAD, err := newAEAD(keys[0])
 	if err != nil {

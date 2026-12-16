@@ -116,6 +116,7 @@ require (
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/mdlayher/socket v0.5.1 // indirect
 	github.com/metacubex/ascon v0.1.0 // indirect
+	github.com/metacubex/efanhpack v0.0.0 // indirect
 	github.com/metacubex/gvisor v0.0.0-20260922041103-e2cbcd6e7400 // indirect
 	github.com/metacubex/hkdf v0.1.0 // indirect
 	github.com/metacubex/hpke v0.1.0 // indirect
@@ -162,3 +163,8 @@ replace github.com/metacubex/sing-shadowsocks2 => ../sing-shadowsocks2
 
 // Preserve the selected physical session address through sing-mux wrappers.
 replace github.com/metacubex/sing-mux => github.com/zeward-lee/sing-mux v0.3.13-0.20261210145208-7c500a90f34b
+
+// Local fork: efan-dial h2 fingerprint patched.
+replace github.com/metacubex/http => ../metacubex-http
+
+replace github.com/metacubex/efanhpack => ../metacubex-hpack

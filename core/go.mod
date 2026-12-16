@@ -16,11 +16,19 @@ replace github.com/metacubex/sing-shadowsocks2 => ./sing-shadowsocks2
 // are ignored by the shipped core build.
 replace github.com/metacubex/sing-mux => github.com/zeward-lee/sing-mux v0.3.13-0.20261210145208-7c500a90f34b
 
+// Local forks for the efan-dial HTTP/2 fingerprint; these must also be selected
+// by the shipped core main module for the same reason.
+replace github.com/metacubex/http => ./metacubex-http
+
+replace github.com/metacubex/efanhpack => ./metacubex-hpack
+
 require (
 	github.com/appshubcc/go-iperf3 v0.2.0
 	github.com/metacubex/mihomo v0.0.0-00010101000000-000000000000
 	golang.org/x/sync v0.11.0
 )
+
+require github.com/metacubex/efanhpack v0.0.0 // indirect
 
 require (
 	github.com/RyuaNerin/go-krypto v1.3.0 // indirect

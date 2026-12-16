@@ -194,3 +194,39 @@ func TestImportProfileDecryptsAndDecompresses(t *testing.T) {
 		t.Fatalf("undecryptable content = %q", data)
 	}
 }
+
+func TestImportProfileRejectsNonProfileContent(t *testing.T) {
+	output := filepath.Join(t.TempDir(), "p.yaml")
+	if err := os.WriteFile(output, []byte("proxies: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// HTML login page – must be rejected
+	html := []byte("<!DOCTYPE html>\n<html><head><title>Login</title></head><body></body></html>")
+	if message := importProfileForTest(t, ImportProfileParams{Output: output}, html); message == "" {
+		t.Fatal("HTML page was accepted as a valid profile")
+	}
+	if data, _ := os.ReadFile(output); string(data) != "proxies: []\n" {
+		t.Fatalf("old profile was overwritten by HTML page: %q", data)
+	}
+
+	// Empty body – must be rejected
+	if message := importProfileForTest(t, ImportProfileParams{Output: output}, []byte{}); message == "" {
+		t.Fatal("empty body was accepted")
+	}
+
+	// JSON error page – must be rejected
+	jsonErr := []byte(`{"error":"unauthorized","code":401}`)
+	if message := importProfileForTest(t, ImportProfileParams{Output: output}, jsonErr); message == "" {
+		t.Fatal("JSON error page was accepted as a valid profile")
+	}
+
+	// Valid YAML must still be accepted
+	validYaml := []byte("proxies:\n  - name: n1\n    server: 1.2.3.4\n")
+	if message := importProfileForTest(t, ImportProfileParams{Output: output}, validYaml); message != "" {
+		t.Fatalf("valid profile was rejected: %s", message)
+	}
+	if data, _ := os.ReadFile(output); string(data) != string(validYaml) {
+		t.Fatalf("profile was not updated: got %q", data)
+	}
+}

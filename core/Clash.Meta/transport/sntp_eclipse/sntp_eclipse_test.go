@@ -29,6 +29,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -543,6 +544,56 @@ func TestDecodeConfigFields(t *testing.T) {
 		t.Fatal("tk1 token with missing tail must be rejected")
 	}
 
+	// Live tk2 spelling: id, 32hex credential, timestamp, 32hex credential.
+	tk2 := "tk2.119560.c9d11d48689a865e169fefa7fdc3eb0f.1797192000.371f01b166b0ab7b07a65f36929de932"
+	got, err = DecodeUUID(tk2)
+	if err != nil {
+		t.Fatalf("DecodeUUID tk2: %v", err)
+	}
+	if string(got) != tk2 || len(got) != 87 {
+		t.Fatalf("tk2 bytes = %q (%d), want original 87-byte token", got, len(got))
+	}
+	badTK2 := []string{
+		"tk2.119560.c9d11d48689a865e169fefa7fdc3eb0f.1797192000",
+		"tk2.119560.c9d11d48689a865e169fefa7fdc3eb0f.not-a-ts.371f01b166b0ab7b07a65f36929de932",
+		"tk2.119560.not-hex.1797192000.371f01b166b0ab7b07a65f36929de932",
+		"tk2.119560.c9d11d48689a865e169fefa7fdc3eb0f.1797192000.short",
+	}
+	for _, token := range badTK2 {
+		if _, err := DecodeUUID(token); err == nil {
+			t.Errorf("malformed tk2 token must be rejected: %q", token)
+		}
+	}
+
+	// Unknown versions are recognized by structure, not a version allowlist.
+	validFuture := []string{
+		"tk3.119560.1797192000",
+		"tk7.c9d11d48689a865e169fefa7fdc3eb0f.371f01b166b0ab7b07a65f36929de932",
+		"tk42.119560.c9d11d48689a865e169fefa7fdc3eb0f.1797192000.371f01b166b0ab7b07a65f36929de932.42",
+	}
+	for _, token := range validFuture {
+		got, err := DecodeUUID(token)
+		if err != nil {
+			t.Errorf("DecodeUUID future token %q: %v", token, err)
+		} else if string(got) != token {
+			t.Errorf("future token bytes = %q, want %q", got, token)
+		}
+	}
+	invalidFuture := []string{
+		"tk3.119560",
+		"tk3.1.2.3.4.5.6",
+		"tk3.119560..1797192000",
+		"tk3.119560.not-valid",
+		"tk3.119560.１７９７１９２００",
+		"tkx.119560.1797192000",
+		"tk9." + strings.Repeat("1", 250) + ".2",
+	}
+	for _, token := range invalidFuture {
+		if _, err := DecodeUUID(token); err == nil {
+			t.Errorf("invalid future token must be rejected: %q", token)
+		}
+	}
+
 	// base64url (unpadded) and padded spellings of the same 32 bytes.
 	raw := bytes.Repeat([]byte{0xab}, 32)
 	url := b64url(raw)
@@ -636,13 +687,12 @@ func TestBuildHelloFrameLayout(t *testing.T) {
 	}
 }
 
-// TestBuildHelloTK1Token pins the variable-length meta framing for the new
-// credential token: the full "tk1.<id>.<ts>.<32hex>" string (54 ASCII bytes)
-// is carried verbatim, and the hello length grows to match (74 -> 96).
-func TestBuildHelloTK1Token(t *testing.T) {
+// TestBuildHelloCredentialTokens pins variable-length meta framing: complete
+// tk1/tk2 strings are carried verbatim, hello_len grows by the token length,
+// and the sealed plaintext remains padded to the fixed 672-byte wire size.
+func TestBuildHelloCredentialTokens(t *testing.T) {
 	saved := randReader
 	defer func() { randReader = saved }()
-	randReader = bytes.NewReader(bytes.Repeat([]byte{0x5a}, 4096))
 
 	keys := [4][keySize]byte{}
 	for i := range keys {
@@ -652,39 +702,88 @@ func TestBuildHelloTK1Token(t *testing.T) {
 	for i := range prefix {
 		prefix[i] = byte(i)
 	}
-	tok := []byte("tk1.119560.1796760000.73d2755c15e74dd1e5c010c961dbbd5c")
-	if len(tok) != 54 {
-		t.Fatalf("token length = %d, want 54", len(tok))
+	tests := []struct {
+		name     string
+		token    string
+		helloLen int
+	}{
+		{name: "tk1", token: "tk1.119560.1796760000.73d2755c15e74dd1e5c010c961dbbd5c", helloLen: 96},
+		{name: "tk2", token: "tk2.119560.c9d11d48689a865e169fefa7fdc3eb0f.1797192000.371f01b166b0ab7b07a65f36929de932", helloLen: 129},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			randReader = bytes.NewReader(bytes.Repeat([]byte{0x5a}, 4096))
+			tok := []byte(tt.token)
+			frame, _, err := buildHello(prefix[:], keys, Target{Host: "example.com", Port: 80}, tok, time.Unix(1794891190, 0))
+			if err != nil {
+				t.Fatalf("buildHello: %v", err)
+			}
+			if len(frame) != len(prefix)+headerSize+helloPlaintextLen+chachaOverhead {
+				t.Fatalf("frame length = %d, want fixed-size hello", len(frame))
+			}
 
-	frame, _, err := buildHello(prefix[:], keys, Target{Host: "example.com", Port: 80}, tok, time.Unix(1794891190, 0))
+			hdrAEAD, _ := newAEAD(keys[0])
+			bodyAEAD, _ := newAEAD(keys[1])
+			bodyLen, err := openHeader(hdrAEAD, 0, prefix[:], frame[len(prefix):len(prefix)+headerSize])
+			if err != nil {
+				t.Fatalf("open %s hello header: %v", tt.name, err)
+			}
+			plain, err := openBody(bodyAEAD, 0, prefix[:], frame[len(prefix):len(prefix)+headerSize],
+				frame[len(prefix)+headerSize:len(prefix)+headerSize+bodyLen])
+			if err != nil {
+				t.Fatalf("open %s hello body: %v", tt.name, err)
+			}
+			rec, err := parseHello(plain)
+			if err != nil {
+				t.Fatalf("parse %s hello: %v", tt.name, err)
+			}
+			if string(rec.Meta) != tt.token {
+				t.Fatalf("meta = %q, want %q", rec.Meta, tt.token)
+			}
+			if int(rec.HelloLen) != tt.helloLen {
+				t.Fatalf("hello len = %d, want %d", rec.HelloLen, tt.helloLen)
+			}
+			if len(plain) != helloPlaintextLen {
+				t.Fatalf("plaintext len = %d, want %d", len(plain), helloPlaintextLen)
+			}
+		})
+	}
+}
+
+func TestBuildHelloMetaLengthBoundary(t *testing.T) {
+	saved := randReader
+	defer func() { randReader = saved }()
+	randReader = bytes.NewReader(bytes.Repeat([]byte{0x5a}, 4096))
+
+	keys := [4][keySize]byte{}
+	prefix := make([]byte, 48)
+	target := Target{Host: "example.com", Port: 80}
+	meta := bytes.Repeat([]byte("a"), 255)
+	frame, _, err := buildHello(prefix, keys, target, meta, time.Unix(1794891190, 0))
 	if err != nil {
-		t.Fatalf("buildHello: %v", err)
+		t.Fatalf("buildHello with 255-byte meta: %v", err)
 	}
-
 	hdrAEAD, _ := newAEAD(keys[0])
 	bodyAEAD, _ := newAEAD(keys[1])
-	bodyLen, err := openHeader(hdrAEAD, 0, prefix[:], frame[len(prefix):len(prefix)+headerSize])
+	bodyLen, err := openHeader(hdrAEAD, 0, prefix, frame[len(prefix):len(prefix)+headerSize])
 	if err != nil {
-		t.Fatalf("open tk1 hello header: %v", err)
+		t.Fatalf("open 255-byte meta hello header: %v", err)
 	}
-	plain, err := openBody(bodyAEAD, 0, prefix[:], frame[len(prefix):len(prefix)+headerSize],
+	plain, err := openBody(bodyAEAD, 0, prefix, frame[len(prefix):len(prefix)+headerSize],
 		frame[len(prefix)+headerSize:len(prefix)+headerSize+bodyLen])
 	if err != nil {
-		t.Fatalf("open tk1 hello body: %v", err)
+		t.Fatalf("open 255-byte meta hello body: %v", err)
 	}
 	rec, err := parseHello(plain)
 	if err != nil {
-		t.Fatalf("parse tk1 hello: %v", err)
+		t.Fatalf("parse 255-byte meta hello: %v", err)
 	}
-	if string(rec.Meta) != string(tok) {
-		t.Fatalf("meta = %q, want %q", rec.Meta, tok)
+	if !bytes.Equal(rec.Meta, meta) {
+		t.Fatalf("meta length/content mismatch: got %d bytes, want 255", len(rec.Meta))
 	}
-	if rec.HelloLen != 96 {
-		t.Fatalf("hello len = %d, want 96 (74 + 22 extra meta bytes)", rec.HelloLen)
-	}
-	if len(plain) != helloPlaintextLen {
-		t.Fatalf("plaintext len = %d, want %d", len(plain), helloPlaintextLen)
+
+	if _, _, err := buildHello(prefix, keys, target, bytes.Repeat([]byte("a"), 256), time.Unix(1794891190, 0)); err == nil {
+		t.Fatal("256-byte meta must be rejected instead of wrapping to zero")
 	}
 }
 

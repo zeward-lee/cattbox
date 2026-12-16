@@ -57,6 +57,11 @@ type Config struct {
 	ScMinPostsIntervalMs string
 	ReuseConfig          *ReuseConfig
 	DownloadConfig       *Config
+	// EfanDial enables h2 connection fingerprint matching the efan direct-dial
+	// client (Rust h2 0.4.19). When true, the transport adjusts initial
+	// SETTINGS, connection WINDOW_UPDATE, pseudo-header order, and suppresses
+	// Accept-Encoding: gzip.
+	EfanDial bool
 }
 
 type ReuseConfig struct {
@@ -496,6 +501,9 @@ func (c *Config) FillStreamRequest(req *http.Request, sessionID string) error {
 	if err != nil {
 		return err
 	}
+	if c.EfanDial && strings.TrimSpace(c.XPaddingBytes) == "" {
+		xPaddingBytes = Range{Min: 10, Max: 1000}
+	}
 	length := xPaddingBytes.Rand()
 	config := XPaddingConfig{Length: length}
 
@@ -508,11 +516,18 @@ func (c *Config) FillStreamRequest(req *http.Request, sessionID string) error {
 		}
 		config.Method = PaddingMethod(c.XPaddingMethod)
 	} else {
+		rawURL := *req.URL
+		if c.EfanDial && !strings.HasSuffix(rawURL.Path, "/") {
+			rawURL.Path += "/"
+		}
 		config.Placement = XPaddingPlacement{
 			Placement: PlacementQueryInHeader,
 			Key:       "x_padding",
 			Header:    "Referer",
-			RawURL:    req.URL.String(),
+			RawURL:    rawURL.String(),
+		}
+		if c.EfanDial {
+			config.Method = PaddingMethodRepeatX
 		}
 	}
 

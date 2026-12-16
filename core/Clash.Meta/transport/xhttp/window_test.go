@@ -30,7 +30,7 @@ func TestH2ReceiveWindowSettings(t *testing.T) {
 			server.SetDeadline(time.Now().Add(5 * time.Second))
 			rt := NewTransport(func(context.Context) (net.Conn, error) { return client, nil },
 				func(_ context.Context, c net.Conn, _ bool) (net.Conn, error) { return c, nil },
-				nil, []string{"h2"}, -1, tc.configured).(*http.Transport)
+				nil, []string{"h2"}, -1, tc.configured, false).(*http.Transport)
 			defer rt.CloseIdleConnections()
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()

@@ -93,32 +93,35 @@ type VlessOption struct {
 }
 
 type XHTTPOptions struct {
-	Path                        string                 `proxy:"path,omitempty"`
-	Host                        string                 `proxy:"host,omitempty"`
-	Mode                        string                 `proxy:"mode,omitempty"`
-	Headers                     map[string]string      `proxy:"headers,omitempty"`
-	NoGRPCHeader                bool                   `proxy:"no-grpc-header,omitempty"`
-	XPaddingBytes               string                 `proxy:"x-padding-bytes,omitempty"`
-	XPaddingObfsMode            bool                   `proxy:"x-padding-obfs-mode,omitempty"`
-	XPaddingKey                 string                 `proxy:"x-padding-key,omitempty"`
-	XPaddingHeader              string                 `proxy:"x-padding-header,omitempty"`
-	XPaddingPlacement           string                 `proxy:"x-padding-placement,omitempty"`
-	XPaddingMethod              string                 `proxy:"x-padding-method,omitempty"`
-	UplinkHTTPMethod            string                 `proxy:"uplink-http-method,omitempty"`
-	SessionPlacement            string                 `proxy:"session-placement,omitempty"`
-	SessionKey                  string                 `proxy:"session-key,omitempty"`
-	SessionTable                string                 `proxy:"session-table,omitempty"`
-	SessionLength               string                 `proxy:"session-length,omitempty"`
-	SeqPlacement                string                 `proxy:"seq-placement,omitempty"`
-	SeqKey                      string                 `proxy:"seq-key,omitempty"`
-	UplinkDataPlacement         string                 `proxy:"uplink-data-placement,omitempty"`
-	UplinkDataKey               string                 `proxy:"uplink-data-key,omitempty"`
-	UplinkChunkSize             string                 `proxy:"uplink-chunk-size,omitempty"`
-	ScMaxEachPostBytes          string                 `proxy:"sc-max-each-post-bytes,omitempty"`
-	ScMinPostsIntervalMs        string                 `proxy:"sc-min-posts-interval-ms,omitempty"`
-	MaxReceiveBufferPerStream   int                    `proxy:"max-receive-buffer-per-stream,omitempty"`
-	ReuseSettings               *XHTTPReuseSettings    `proxy:"reuse-settings,omitempty"` // aka XMUX
-	DownloadSettings            *XHTTPDownloadSettings `proxy:"download-settings,omitempty"`
+	Path                      string                 `proxy:"path,omitempty"`
+	Host                      string                 `proxy:"host,omitempty"`
+	Mode                      string                 `proxy:"mode,omitempty"`
+	Headers                   map[string]string      `proxy:"headers,omitempty"`
+	NoGRPCHeader              bool                   `proxy:"no-grpc-header,omitempty"`
+	XPaddingBytes             string                 `proxy:"x-padding-bytes,omitempty"`
+	XPaddingObfsMode          bool                   `proxy:"x-padding-obfs-mode,omitempty"`
+	XPaddingKey               string                 `proxy:"x-padding-key,omitempty"`
+	XPaddingHeader            string                 `proxy:"x-padding-header,omitempty"`
+	XPaddingPlacement         string                 `proxy:"x-padding-placement,omitempty"`
+	XPaddingMethod            string                 `proxy:"x-padding-method,omitempty"`
+	UplinkHTTPMethod          string                 `proxy:"uplink-http-method,omitempty"`
+	SessionPlacement          string                 `proxy:"session-placement,omitempty"`
+	SessionKey                string                 `proxy:"session-key,omitempty"`
+	SessionTable              string                 `proxy:"session-table,omitempty"`
+	SessionLength             string                 `proxy:"session-length,omitempty"`
+	SeqPlacement              string                 `proxy:"seq-placement,omitempty"`
+	SeqKey                    string                 `proxy:"seq-key,omitempty"`
+	UplinkDataPlacement       string                 `proxy:"uplink-data-placement,omitempty"`
+	UplinkDataKey             string                 `proxy:"uplink-data-key,omitempty"`
+	UplinkChunkSize           string                 `proxy:"uplink-chunk-size,omitempty"`
+	ScMaxEachPostBytes        string                 `proxy:"sc-max-each-post-bytes,omitempty"`
+	ScMinPostsIntervalMs      string                 `proxy:"sc-min-posts-interval-ms,omitempty"`
+	MaxReceiveBufferPerStream int                    `proxy:"max-receive-buffer-per-stream,omitempty"`
+	ReuseSettings             *XHTTPReuseSettings    `proxy:"reuse-settings,omitempty"` // aka XMUX
+	DownloadSettings          *XHTTPDownloadSettings `proxy:"download-settings,omitempty"`
+	// EfanDial enables h2 connection fingerprint matching the efan direct-dial
+	// client (Rust h2 0.4.19). See transport/xhttp.Config.EfanDial.
+	EfanDial bool `proxy:"efan-dial,omitempty"`
 }
 
 type XHTTPReuseSettings struct {
@@ -731,6 +734,7 @@ func NewVless(option VlessOption) (*Vless, error) {
 			ScMaxEachPostBytes:   v.option.XHTTPOpts.ScMaxEachPostBytes,
 			ScMinPostsIntervalMs: v.option.XHTTPOpts.ScMinPostsIntervalMs,
 			ReuseConfig:          reuseCfg,
+			EfanDial:             v.option.XHTTPOpts.EfanDial,
 		}
 
 		makeTransport := func() http.RoundTripper {
@@ -782,6 +786,7 @@ func NewVless(option VlessOption) (*Vless, error) {
 				v.option.ALPN,
 				hKeepAlivePeriod,
 				h2ReceiveWindow,
+				v.option.XHTTPOpts.EfanDial,
 			)
 		}
 		var makeDownloadTransport func() http.RoundTripper
@@ -978,6 +983,7 @@ func NewVless(option VlessOption) (*Vless, error) {
 					downloadALPN,
 					downloadHKeepAlivePeriod,
 					downloadH2ReceiveWindow,
+					v.option.XHTTPOpts.EfanDial,
 				)
 			}
 		}
