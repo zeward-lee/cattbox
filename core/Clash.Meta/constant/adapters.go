@@ -95,10 +95,6 @@ const (
 	DefaultTLSTimeout = DefaultTCPTimeout
 )
 
-// DefaultTestURL is a variable, not a constant: the Bettbox wrapper rewrites it
-// at startup from the desktop settings (core/common.go setupConfig).
-var DefaultTestURL = "https://www.gstatic.com/generate_204"
-
 var ErrNotSupport = errors.New("no support")
 
 type Connection interface {

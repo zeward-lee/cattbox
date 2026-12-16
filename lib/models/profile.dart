@@ -95,6 +95,7 @@ abstract class Profile with _$Profile {
     @Default({})
     Map<String, bool> groupSwitches,
     @Default(ProfileUsageStyle.bar) ProfileUsageStyle usageStyle,
+    @Default(false) bool hideUsage,
     ProfileBundle? bundle,
   }) = _Profile;
 
@@ -241,7 +242,11 @@ extension ProfileExtension on Profile {
 
   bool get runsManagedScript => bundle == null && managed;
 
+  SubscriptionInfo? get shownSubscriptionInfo =>
+      hideUsage ? null : subscriptionInfo;
+
   List<MapEntry<String, SubscriptionInfo>> get subscriptionUsages {
+    if (hideUsage) return const [];
     final info = subscriptionInfo;
     if (info != null && info.hasUsage) return [MapEntry(label ?? id, info)];
     final seen = <SubscriptionInfo>{};
@@ -306,11 +311,12 @@ extension ProfileExtension on Profile {
     String source, {
     required bool validate,
     List<String>? encodings,
+    String? output,
   }) async {
     final setup = validate ? await globalState.buildValidateParams(this) : null;
     final message = await clashCore.importProfile(
       source: source,
-      output: await appPath.getProfilePath(id),
+      output: output ?? await appPath.getProfilePath(id),
       encodings: encodings,
       ageSecretKey: ageSecretKey ?? '',
       validate: validate,
@@ -324,12 +330,13 @@ extension ProfileExtension on Profile {
   Future<Profile> _importContent(
     Future<void> Function(File file) write, {
     required bool validate,
+    String? output,
   }) async {
     final staging = File(_stagingPath(await appPath.getProfilePath(id), 'src'));
     try {
       await staging.parent.create(recursive: true);
       await write(staging);
-      await _import(staging.path, validate: validate);
+      await _import(staging.path, validate: validate, output: output);
     } finally {
       await _deleteStaging(staging.path);
     }
@@ -371,10 +378,15 @@ extension ProfileExtension on Profile {
     }
   }
 
-  Future<Profile> saveFile(Uint8List bytes, {bool validate = true}) {
+  Future<Profile> saveFile(
+    Uint8List bytes, {
+    bool validate = true,
+    String? output,
+  }) {
     return _importContent(
       (file) => file.writeAsBytes(bytes),
       validate: validate,
+      output: output,
     );
   }
 
