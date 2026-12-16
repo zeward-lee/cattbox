@@ -11,7 +11,7 @@ extension AppControllerUpdate on AppController {
         (now - lastCheckTime) > const Duration(days: 28).inMilliseconds;
 
     if (appUpdater.isSupported && !globalState.isPre) {
-      unawaited(appUpdater.removeVersion(globalState.packageInfo.version));
+      unawaited(appUpdater.removeVersion(globalState.fullVersion));
     }
 
     if (!isAutoCheck && !forceCheck) return;

@@ -421,7 +421,7 @@ class Request {
       if (location != null && location.contains('/releases/tag/')) {
         final remoteVersion = location.split('/').last.trim();
         if (remoteVersion.isNotEmpty) {
-          final version = globalState.packageInfo.version;
+          final version = globalState.fullVersion;
           final compared = utils.compareVersions(
             remoteVersion.replaceAll('v', ''),
             version,
