@@ -368,9 +368,12 @@ extension ProfileExtension on Profile {
       } catch (_) {
         parsed = null;
       }
-      final hasProfileContent =
-          parsed is Map &&
-          _profileTopLevelKeys.any((key) => parsed.containsKey(key));
+      var hasProfileContent = false;
+      if (parsed is Map) {
+        final map = parsed;
+        hasProfileContent =
+            _profileTopLevelKeys.any((key) => map.containsKey(key));
+      }
       if (!hasProfileContent) {
         return 'Downloaded content is not a valid profile configuration';
       }
