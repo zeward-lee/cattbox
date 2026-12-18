@@ -8,6 +8,7 @@ import 'package:bett_box/common/common.dart';
 import 'package:bett_box/enum/enum.dart';
 import 'package:bett_box/state.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:yaml/yaml.dart' show loadYaml;
 
 import 'clash_config.dart';
 
@@ -33,7 +34,20 @@ abstract class SubscriptionInfo with _$SubscriptionInfo {
     return int.tryParse(value) ?? double.tryParse(value)?.toInt();
   }
 
-  factory SubscriptionInfo.formHString(String? info) {
+  static const _meteredTolerance = Duration(seconds: 30);
+
+  static DateTime _fetchedAt(String? date) {
+    if (date != null) {
+      try {
+        return HttpDate.parse(date);
+      } on HttpException {
+        return DateTime.now();
+      }
+    }
+    return DateTime.now();
+  }
+
+  factory SubscriptionInfo.formHString(String? info, {String? date}) {
     if (info == null) return const SubscriptionInfo();
     final list = info.split(';');
     Map<String, int?> map = {};
@@ -42,11 +56,16 @@ abstract class SubscriptionInfo with _$SubscriptionInfo {
       if (keyValue.length < 2) continue;
       map[keyValue[0]] = _parseValue(keyValue[1]);
     }
+    final expire = map['expire'] ?? 0;
+    final isMetered =
+        expire > 0 &&
+        (expire * 1000 - _fetchedAt(date).millisecondsSinceEpoch).abs() <=
+            _meteredTolerance.inMilliseconds;
     return SubscriptionInfo(
       upload: map['upload'] ?? 0,
       download: map['download'] ?? 0,
-      total: map['total'] ?? 0,
-      expire: map['expire'] ?? 0,
+      total: isMetered ? 0 : map['total'] ?? 0,
+      expire: isMetered ? 0 : expire,
     );
   }
 }
@@ -225,7 +244,8 @@ extension SubscriptionUsagesExtension
         final compare = used(b.value).compareTo(used(a.value));
         return compare != 0 ? compare : a.key.compareTo(b.key);
       });
-    return sorted.take(count).toList()..sort((a, b) => a.key.compareTo(b.key));
+    final selected = sorted.take(count).toSet();
+    return where(selected.contains).toList();
   }
 }
 
@@ -306,6 +326,28 @@ extension ProfileExtension on Profile {
   /// Returns null if [rawBytes] passes the minimum structure gate,
   /// or an error message string if the content is clearly not a valid
   /// Clash profile (e.g. an HTML login page, empty body, etc.).
+  static const _profileTopLevelKeys = <String>{
+    'proxies',
+    'proxy-providers',
+    'providers',
+    'proxy-groups',
+    'rules',
+    'rule-providers',
+    'dns',
+    'mode',
+    'port',
+    'socks-port',
+    'mixed-port',
+    'tun',
+    'hosts',
+    'sniffer',
+    'profile',
+    'external-controller',
+    'ipv6',
+    'geodata-mode',
+    'script',
+  };
+
   static String? validateProfileStructure(
     List<int> rawBytes,
     List<String>? encodings,
@@ -315,9 +357,15 @@ extension ProfileExtension on Profile {
     }
     if (encodings == null || encodings.isEmpty) {
       final content = utf8.decode(rawBytes, allowMalformed: true);
-      final hasProfileContent = content.contains('proxies:') ||
-          content.contains('proxy-providers:') ||
-          content.contains('providers:');
+      Object? parsed;
+      try {
+        parsed = loadYaml(content);
+      } catch (_) {
+        parsed = null;
+      }
+      final hasProfileContent =
+          parsed is Map &&
+          _profileTopLevelKeys.any((key) => parsed.containsKey(key));
       if (!hasProfileContent) {
         return 'Downloaded content is not a valid profile configuration';
       }
@@ -329,6 +377,7 @@ extension ProfileExtension on Profile {
     String source, {
     required bool validate,
     List<String>? encodings,
+    String? output,
   }) async {
     final rawBytes = await File(source).readAsBytes();
     final gateError = ProfileExtension.validateProfileStructure(
@@ -339,7 +388,7 @@ extension ProfileExtension on Profile {
     final setup = validate ? await globalState.buildValidateParams(this) : null;
     final message = await clashCore.importProfile(
       source: source,
-      output: await appPath.getProfilePath(id),
+      output: output ?? await appPath.getProfilePath(id),
       encodings: encodings,
       ageSecretKey: ageSecretKey ?? '',
       validate: validate,
@@ -353,12 +402,13 @@ extension ProfileExtension on Profile {
   Future<Profile> _importContent(
     Future<void> Function(File file) write, {
     required bool validate,
+    String? output,
   }) async {
     final staging = File(_stagingPath(await appPath.getProfilePath(id), 'src'));
     try {
       await staging.parent.create(recursive: true);
       await write(staging);
-      await _import(staging.path, validate: validate);
+      await _import(staging.path, validate: validate, output: output);
     } finally {
       await _deleteStaging(staging.path);
     }
@@ -384,9 +434,10 @@ extension ProfileExtension on Profile {
       final headers = source.headers;
       final disposition = headers?['content-disposition']?.firstOrNull;
       final userinfo = headers?['subscription-userinfo']?.firstOrNull;
+      final date = headers?['date']?.firstOrNull;
       final profile = copyWith(
         label: label ?? utils.getFileNameForDisposition(disposition) ?? id,
-        subscriptionInfo: SubscriptionInfo.formHString(userinfo),
+        subscriptionInfo: SubscriptionInfo.formHString(userinfo, date: date),
       );
       final encodings = headers?['content-encoding'] ?? const <String>[];
       await profile._import(
@@ -400,10 +451,15 @@ extension ProfileExtension on Profile {
     }
   }
 
-  Future<Profile> saveFile(Uint8List bytes, {bool validate = true}) {
+  Future<Profile> saveFile(
+    Uint8List bytes, {
+    bool validate = true,
+    String? output,
+  }) {
     return _importContent(
       (file) => file.writeAsBytes(bytes),
       validate: validate,
+      output: output,
     );
   }
 
