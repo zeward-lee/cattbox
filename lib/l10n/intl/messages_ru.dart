@@ -1224,6 +1224,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "hideTimeoutProxies": MessageLookupByLibrary.simpleMessage(
       "Скрыть недоступные узлы",
     ),
+    "hideUsage": MessageLookupByLibrary.simpleMessage("Скрыть трафик и срок"),
     "highPriority": MessageLookupByLibrary.simpleMessage("Высокий приоритет"),
     "highPriorityDesc": MessageLookupByLibrary.simpleMessage(
       "Повысить приоритет приложения и ядра",
@@ -2608,6 +2609,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "showStartSwitchDesc": MessageLookupByLibrary.simpleMessage(
       "Отдельная кнопка на главной",
     ),
+    "showUsage": MessageLookupByLibrary.simpleMessage("Показать трафик и срок"),
     "shrink": MessageLookupByLibrary.simpleMessage("Стандарт"),
     "sidebarFlyout": MessageLookupByLibrary.simpleMessage("Всплывающая панель"),
     "sidebarFlyoutDelay": MessageLookupByLibrary.simpleMessage(
@@ -2655,6 +2657,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "smartDelayLaunchDesc": MessageLookupByLibrary.simpleMessage(
       "Запуск после успешного подключения к сети",
     ),
+    "smartGroupType": MessageLookupByLibrary.simpleMessage("Smart"),
     "smartNetwork": MessageLookupByLibrary.simpleMessage("Учёт по сети"),
     "smartNetworkDesc": MessageLookupByLibrary.simpleMessage(
       "Если включено, записи разделяются по типу текущей сети для более точного переключения Smart",

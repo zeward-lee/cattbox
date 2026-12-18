@@ -907,6 +907,7 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "heapObjects": MessageLookupByLibrary.simpleMessage("堆对象"),
     "hideTimeoutProxies": MessageLookupByLibrary.simpleMessage("隐藏失效节点"),
+    "hideUsage": MessageLookupByLibrary.simpleMessage("隐藏流量与到期"),
     "highPriority": MessageLookupByLibrary.simpleMessage("高优先级"),
     "highPriorityDesc": MessageLookupByLibrary.simpleMessage("提升主程序和内核进程的优先级"),
     "historyHealth": MessageLookupByLibrary.simpleMessage("历史健康度"),
@@ -1899,6 +1900,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "showPanel": MessageLookupByLibrary.simpleMessage("显示窗口"),
     "showStartSwitch": MessageLookupByLibrary.simpleMessage("联动开关"),
     "showStartSwitchDesc": MessageLookupByLibrary.simpleMessage("首页显示独立的开关按钮"),
+    "showUsage": MessageLookupByLibrary.simpleMessage("显示流量与到期"),
     "shrink": MessageLookupByLibrary.simpleMessage("紧凑"),
     "sidebarFlyout": MessageLookupByLibrary.simpleMessage("悬浮面板"),
     "sidebarFlyoutDelay": MessageLookupByLibrary.simpleMessage("触发延迟"),
@@ -1926,6 +1928,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "smartDelayLaunchDesc": MessageLookupByLibrary.simpleMessage(
       "仅在网络成功连接以后启动",
     ),
+    "smartGroupType": MessageLookupByLibrary.simpleMessage("Smart"),
     "smartNetwork": MessageLookupByLibrary.simpleMessage("按网络标识记录"),
     "smartNetworkDesc": MessageLookupByLibrary.simpleMessage(
       "开启后将根据当前网络类型分离记录，以实现更精准的智能接管逻辑",

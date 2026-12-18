@@ -307,6 +307,7 @@ extension AppControllerBundles on AppController {
         regenerate.addAll(bundles.map((bundle) => bundle.id));
       }
       if (old.subscriptionInfo != profile.subscriptionInfo ||
+          old.hideUsage != profile.hideUsage ||
           !mapEquals(
             old.providerSubscriptions,
             profile.providerSubscriptions,

@@ -11149,6 +11149,26 @@ class AppLocalizations {
     );
   }
 
+  /// `Hide usage & expiry`
+  String get hideUsage {
+    return Intl.message(
+      'Hide usage & expiry',
+      name: 'hideUsage',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Show usage & expiry`
+  String get showUsage {
+    return Intl.message(
+      'Show usage & expiry',
+      name: 'showUsage',
+      desc: '',
+      args: [],
+    );
+  }
+
   /// `Subscription merge`
   String get mergeProfile {
     return Intl.message(
@@ -13603,6 +13623,11 @@ class AppLocalizations {
   }
 
   /// `Per-Network Records`
+
+  /// `Smart`
+  String get smartGroupType {
+    return Intl.message('Smart', name: 'smartGroupType', desc: '', args: []);
+  }
   String get smartNetwork {
     return Intl.message(
       'Per-Network Records',

@@ -1499,9 +1499,9 @@ proxies: # socks5
       -----BEGIN CERTIFICATE-----
       MIIB...example
       -----END CERTIFICATE-----
-    # 从 .ovpn 中复制 <key></key> 内的内容
+    # 从 .ovpn 中复制 <key></key> 内的内容（示例占位，真实值为完整 PEM 块）
     key: |
-      -----BEGIN PRIVATE KEY-----
+      -----BEGIN PRIVATE KEY (示例)-----
       MIIE...example
       -----END PRIVATE KEY-----
     # 从 .ovpn 中复制 <tls-auth></tls-auth> 内的内容，不需要保留 <tls-auth> 标签；与 tls-crypt 互斥

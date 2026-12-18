@@ -275,6 +275,12 @@ class GlobalState {
 
   String get ua => config.patchClashConfig.globalUa ?? packageInfo.ua;
 
+  /// 完整版本号（含 buildNumber），buildNumber 为空时退回 version。
+  /// 用于版本比较与更新文件命名，避免 compareVersions 对 '+' 后空串 int.parse 抛错。
+  String get fullVersion => packageInfo.buildNumber.isEmpty
+      ? packageInfo.version
+      : '${packageInfo.version}+${packageInfo.buildNumber}';
+
   Future<void> migrateOldData(Config config) async {
     final clashConfig = await preferences.getClashConfig();
     if (clashConfig != null) {
