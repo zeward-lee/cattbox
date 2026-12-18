@@ -1,5 +1,4 @@
 // ignore_for_file: invalid_annotation_target
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -8,7 +7,6 @@ import 'package:bett_box/common/common.dart';
 import 'package:bett_box/enum/enum.dart';
 import 'package:bett_box/state.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:yaml/yaml.dart' show loadYaml;
 
 import 'clash_config.dart';
 
@@ -328,71 +326,12 @@ extension ProfileExtension on Profile {
     } catch (_) {}
   }
 
-  /// Returns null if [rawBytes] passes the minimum structure gate,
-  /// or an error message string if the content is clearly not a valid
-  /// Clash profile (e.g. an HTML login page, empty body, etc.).
-  static const _profileTopLevelKeys = <String>{
-    'proxies',
-    'proxy-providers',
-    'providers',
-    'proxy-groups',
-    'rules',
-    'rule-providers',
-    'dns',
-    'mode',
-    'port',
-    'socks-port',
-    'mixed-port',
-    'tun',
-    'hosts',
-    'sniffer',
-    'profile',
-    'external-controller',
-    'ipv6',
-    'geodata-mode',
-    'script',
-  };
-
-  static String? validateProfileStructure(
-    List<int> rawBytes,
-    List<String>? encodings,
-  ) {
-    if (rawBytes.isEmpty) {
-      return 'Downloaded profile is empty';
-    }
-    if (encodings == null || encodings.isEmpty) {
-      final content = utf8.decode(rawBytes, allowMalformed: true);
-      Object? parsed;
-      try {
-        parsed = loadYaml(content);
-      } catch (_) {
-        parsed = null;
-      }
-      var hasProfileContent = false;
-      if (parsed is Map) {
-        final map = parsed;
-        hasProfileContent =
-            _profileTopLevelKeys.any((key) => map.containsKey(key));
-      }
-      if (!hasProfileContent) {
-        return 'Downloaded content is not a valid profile configuration';
-      }
-    }
-    return null;
-  }
-
   Future<void> _import(
     String source, {
     required bool validate,
     List<String>? encodings,
     String? output,
   }) async {
-    final rawBytes = await File(source).readAsBytes();
-    final gateError = ProfileExtension.validateProfileStructure(
-      rawBytes,
-      encodings,
-    );
-    if (gateError != null) throw gateError;
     final setup = validate ? await globalState.buildValidateParams(this) : null;
     final message = await clashCore.importProfile(
       source: source,

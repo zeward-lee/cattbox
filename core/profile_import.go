@@ -17,7 +17,6 @@ import (
 
 	"github.com/metacubex/mihomo/component/age"
 	"github.com/metacubex/mihomo/config"
-	yamlv3 "go.yaml.in/yaml/v3"
 )
 
 type ImportProfileParams struct {
@@ -403,28 +402,6 @@ func writeProfile(output string, data []byte) string {
 	return ""
 }
 
-// hasProfileStructure reports whether data parses to a mapping that carries at
-// least one top-level Clash configuration key. It replaces the old byte-level
-// "proxies:" gate, which wrongly rejected valid profiles that only configure
-// dns/mode/rules and profiles written in JSON.
-func hasProfileStructure(data []byte) bool {
-	var raw map[string]any
-	if err := yamlv3.Unmarshal(data, &raw); err != nil || len(raw) == 0 {
-		return false
-	}
-	for _, key := range []string{
-		"proxies", "proxy-providers", "providers", "proxy-groups",
-		"rules", "rule-providers", "dns", "mode", "port", "socks-port",
-		"mixed-port", "tun", "hosts", "sniffer", "profile",
-		"external-controller", "ipv6", "geodata-mode", "script",
-	} {
-		if _, ok := raw[key]; ok {
-			return true
-		}
-	}
-	return false
-}
-
 func handleImportProfile(params *ImportProfileParams) string {
 	data, err := readFile(params.Source)
 	if err != nil {
@@ -442,9 +419,6 @@ func handleImportProfile(params *ImportProfileParams) string {
 		}
 	}
 	data = patchYamlTabs(patchJsonSlashEscapes(data))
-	if !hasProfileStructure(data) {
-		return "profile does not contain any valid proxy configuration"
-	}
 	if existing, err := os.ReadFile(params.Output); err == nil && bytes.Equal(existing, data) {
 		return ""
 	}
