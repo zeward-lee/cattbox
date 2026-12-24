@@ -47,26 +47,26 @@ import (
 // General config
 type General struct {
 	Inbound
-	Mode               T.TunnelMode            `json:"mode"`
-	UnifiedDelay       bool                    `json:"unified-delay"`
-	LogLevel           log.LogLevel            `json:"log-level"`
-	IPv6               bool                    `json:"ipv6"`
-	Interface          string                  `json:"interface-name"`
-	RoutingMark        int                     `json:"routing-mark"`
-	GeoXUrl            GeoXUrl                 `json:"geox-url"`
-	GeoAutoUpdate      bool                    `json:"geo-auto-update"`
-	GeoUpdateInterval  int                     `json:"geo-update-interval"`
-	GeodataMode        bool                    `json:"geodata-mode"`
-	GeodataLoader      string                  `json:"geodata-loader"`
-	GeositeMatcher     string                  `json:"geosite-matcher"`
-	TCPConcurrent      bool                    `json:"tcp-concurrent"`
-	FindProcessMode    process.FindProcessMode `json:"find-process-mode"`
-	Sniffing           bool                    `json:"sniffing"`
-	GlobalUA           string                  `json:"global-ua"`
-	ETagSupport        bool                    `json:"etag-support"`
-	KeepAliveIdle      int                     `json:"keep-alive-idle"`
-	KeepAliveInterval  int                     `json:"keep-alive-interval"`
-	DisableKeepAlive   bool                    `json:"disable-keep-alive"`
+	Mode              T.TunnelMode            `json:"mode"`
+	UnifiedDelay      bool                    `json:"unified-delay"`
+	LogLevel          log.LogLevel            `json:"log-level"`
+	IPv6              bool                    `json:"ipv6"`
+	Interface         string                  `json:"interface-name"`
+	RoutingMark       int                     `json:"routing-mark"`
+	GeoXUrl           GeoXUrl                 `json:"geox-url"`
+	GeoAutoUpdate     bool                    `json:"geo-auto-update"`
+	GeoUpdateInterval int                     `json:"geo-update-interval"`
+	GeodataMode       bool                    `json:"geodata-mode"`
+	GeodataLoader     string                  `json:"geodata-loader"`
+	GeositeMatcher    string                  `json:"geosite-matcher"`
+	TCPConcurrent     bool                    `json:"tcp-concurrent"`
+	FindProcessMode   process.FindProcessMode `json:"find-process-mode"`
+	Sniffing          bool                    `json:"sniffing"`
+	GlobalUA          string                  `json:"global-ua"`
+	ETagSupport       bool                    `json:"etag-support"`
+	KeepAliveIdle     int                     `json:"keep-alive-idle"`
+	KeepAliveInterval int                     `json:"keep-alive-interval"`
+	DisableKeepAlive  bool                    `json:"disable-keep-alive"`
 }
 
 // Inbound config
@@ -488,26 +488,26 @@ func Parse(buf []byte) (*Config, error) {
 
 func DefaultRawConfig() *RawConfig {
 	return &RawConfig{
-		AllowLan:           false,
-		BindAddress:        "*",
-		LanAllowedIPs:      []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0")},
-		IPv6:               true,
-		Mode:               T.Rule,
-		GeoAutoUpdate:      false,
-		GeoUpdateInterval:  24,
-		GeodataMode:        geodata.GeodataMode(),
-		GeodataLoader:      "memconservative",
-		UnifiedDelay:       false,
-		Authentication:     []string{},
-		LogLevel:           log.INFO,
-		Hosts:              map[string]any{},
-		Rule:               []string{},
-		Proxy:              []map[string]any{},
-		ProxyGroup:         []map[string]any{},
-		TCPConcurrent:      false,
-		FindProcessMode:    process.FindProcessStrict,
-		GlobalUA:           "clash.meta/" + C.Version,
-		ETagSupport:        true,
+		AllowLan:          false,
+		BindAddress:       "*",
+		LanAllowedIPs:     []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0")},
+		IPv6:              true,
+		Mode:              T.Rule,
+		GeoAutoUpdate:     false,
+		GeoUpdateInterval: 24,
+		GeodataMode:       geodata.GeodataMode(),
+		GeodataLoader:     "memconservative",
+		UnifiedDelay:      false,
+		Authentication:    []string{},
+		LogLevel:          log.INFO,
+		Hosts:             map[string]any{},
+		Rule:              []string{},
+		Proxy:             []map[string]any{},
+		ProxyGroup:        []map[string]any{},
+		TCPConcurrent:     false,
+		FindProcessMode:   process.FindProcessStrict,
+		GlobalUA:          "clash.meta/" + C.Version,
+		ETagSupport:       true,
 		DNS: RawDNS{
 			Enable:         false,
 			IPv6:           false,
@@ -769,7 +769,7 @@ func temporaryUpdateGeneral(general *General) func()
 
 func parseGeneral(cfg *RawConfig) (*General, error) {
 	if cfg.GlobalClientFingerprint != "" {
-		log.Errorln("The `global-client-fingerprint` configuration is removed, please set `client-fingerprint` directly on the proxy instead")
+		log.Warnln("The `global-client-fingerprint` configuration is removed, please set `client-fingerprint` directly on the proxy instead")
 	}
 	return &General{
 		Inbound: Inbound{
@@ -800,18 +800,18 @@ func parseGeneral(cfg *RawConfig) (*General, error) {
 			ASN:     cfg.GeoXUrl.ASN,
 			GeoSite: cfg.GeoXUrl.GeoSite,
 		},
-		GeoAutoUpdate:      cfg.GeoAutoUpdate,
-		GeoUpdateInterval:  cfg.GeoUpdateInterval,
-		GeodataMode:        cfg.GeodataMode,
-		GeodataLoader:      cfg.GeodataLoader,
-		GeositeMatcher:     cfg.GeositeMatcher,
-		TCPConcurrent:      cfg.TCPConcurrent,
-		FindProcessMode:    cfg.FindProcessMode,
-		GlobalUA:           cfg.GlobalUA,
-		ETagSupport:        cfg.ETagSupport,
-		KeepAliveIdle:      cfg.KeepAliveIdle,
-		KeepAliveInterval:  cfg.KeepAliveInterval,
-		DisableKeepAlive:   cfg.DisableKeepAlive,
+		GeoAutoUpdate:     cfg.GeoAutoUpdate,
+		GeoUpdateInterval: cfg.GeoUpdateInterval,
+		GeodataMode:       cfg.GeodataMode,
+		GeodataLoader:     cfg.GeodataLoader,
+		GeositeMatcher:    cfg.GeositeMatcher,
+		TCPConcurrent:     cfg.TCPConcurrent,
+		FindProcessMode:   cfg.FindProcessMode,
+		GlobalUA:          cfg.GlobalUA,
+		ETagSupport:       cfg.ETagSupport,
+		KeepAliveIdle:     cfg.KeepAliveIdle,
+		KeepAliveInterval: cfg.KeepAliveInterval,
+		DisableKeepAlive:  cfg.DisableKeepAlive,
 	}, nil
 }
 

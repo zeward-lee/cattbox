@@ -399,17 +399,19 @@ class Request {
   Future<Map<String, dynamic>?> checkForUpdate() async {
     try {
       final t = DateTime.now().millisecondsSinceEpoch;
-      final response = await _dio.get(
-        'https://github.com/$repository/releases/latest?t=$t',
-        options: Options(
-          followRedirects: false,
-          validateStatus: (status) =>
-              status != null &&
-              (status == 403 ||
-                  status == 404 ||
-                  (status >= 300 && status < 400)),
-        ),
-      );
+      final response = await _dio
+          .get(
+            'https://github.com/$repository/releases/latest?t=$t',
+            options: Options(
+              followRedirects: false,
+              validateStatus: (status) =>
+                  status != null &&
+                  (status == 403 ||
+                      status == 404 ||
+                      (status >= 300 && status < 400)),
+            ),
+          )
+          .timeout(const Duration(seconds: 15));
       final status = response.statusCode ?? 0;
       // 私有仓库 / 尚未发布 release：GitHub 返回 404（部分场景 403）。
       // 这不是错误，只是“暂时没有可用的更新”，静默按无更新处理。
@@ -437,6 +439,7 @@ class Request {
       }
     } catch (e) {
       commonPrint.warn('Check failed: ${e.formatErrorLog}', module: 'Update');
+      throw appLocalizations.networkErrorRetryLater;
     }
     return null;
   }
